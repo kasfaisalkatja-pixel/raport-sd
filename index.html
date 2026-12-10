@@ -245,15 +245,72 @@
     import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 
     // =========================================================================
-    // KONFIGURASI DEPLOYMENT & SUPABASE (AKTIF TERHUBUNG KE DATABASE ANDA)
+    // KONFIGURASI DEPLOYMENT & SUPABASE (DINAMIS: CLOUD SUPABASE / MODE LOKAL)
     // =========================================================================
     const IS_PREVIEW = false;
-    const SUPABASE_URL = "https://bvbtmhudzkdkktsdwpys.supabase.co";
-    const SUPABASE_ANON_KEY = "sb_publishable_g4B2G6sq25PeARbgxK-eYA_u0HVJacf";
+    const DEFAULT_SUPABASE_URL = "https://bvbtmhudzkdkktsdwpys.supabase.co";
+    const DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_g4B2G6sq25PeARbgxK-eYA_u0HVJacf";
 
-    const supabase = (!IS_PREVIEW && SUPABASE_URL.startsWith('http'))
+    function safeJsonParse(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (_) {
+        return fallback;
+      }
+    }
+
+    let dbConfig = safeJsonParse('erapor_sd_db_config', null) || {
+      mode: 'cloud',
+      url: DEFAULT_SUPABASE_URL,
+      key: DEFAULT_SUPABASE_ANON_KEY
+    };
+    let SUPABASE_URL = (dbConfig.url || DEFAULT_SUPABASE_URL).trim().replace(/\/+$/, '');
+    let SUPABASE_ANON_KEY = (dbConfig.key || DEFAULT_SUPABASE_ANON_KEY).trim();
+
+    let supabase = (!IS_PREVIEW && dbConfig.mode !== 'local' && SUPABASE_URL.startsWith('http') && SUPABASE_ANON_KEY)
       ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
       : null;
+
+    function isLocalMode() {
+      return IS_PREVIEW || dbConfig.mode === 'local' || !supabase;
+    }
+
+    function applyDbConfig(newCfg) {
+      dbConfig = {
+        mode: newCfg.mode === 'local' ? 'local' : 'cloud',
+        url: (newCfg.url || DEFAULT_SUPABASE_URL).trim().replace(/\/+$/, ''),
+        key: (newCfg.key || DEFAULT_SUPABASE_ANON_KEY).trim()
+      };
+      SUPABASE_URL = dbConfig.url;
+      SUPABASE_ANON_KEY = dbConfig.key;
+      localStorage.setItem('erapor_sd_db_config', JSON.stringify(dbConfig));
+      supabase = (!IS_PREVIEW && dbConfig.mode !== 'local' && SUPABASE_URL.startsWith('http') && SUPABASE_ANON_KEY)
+        ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+        : null;
+      if (isLocalMode()) loadLocalDb();
+    }
+
+    function isNetworkFetchError(err) {
+      const msg = String(err?.message || err || '').toLowerCase();
+      return msg.includes('networkerror') ||
+        msg.includes('failed to fetch') ||
+        msg.includes('load failed') ||
+        msg.includes('network request failed') ||
+        msg.includes('err_name_not_resolved') ||
+        msg.includes('fetch');
+    }
+
+    function formatDbError(err, contextPrefix = '') {
+      const raw = String(err?.message || err || 'Terjadi kesalahan tidak diketahui.');
+      if (isNetworkFetchError(err)) {
+        return 'Gagal terhubung ke server Supabase (domain proyek tidak ditemukan / proyek terhapus atau nonaktif). Gunakan tombol "Pengaturan Database / Mode Lokal" untuk mengganti URL Supabase atau aktifkan Mode Lokal.';
+      }
+      if (raw.toLowerCase().includes('duplicate key') || raw.toLowerCase().includes('unique constraint')) {
+        return 'Data dengan Username / NIP tersebut sudah terdaftar di database.';
+      }
+      return contextPrefix ? `${contextPrefix}: ${raw}` : raw;
+    }
 
     // Registrasi Service Worker PWA (hanya pada origin HTTP/HTTPS yang valid)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
@@ -314,6 +371,7 @@
       selectedSemester: '1',
       selectedKelasId: '',
       selectedMapelId: '',
+      selectedTpTingkat: null,
       selectedDimensiId: 'beriman',
       nilaiEditMode: 'tp',
       perkembanganMode: 'nilai',
@@ -337,8 +395,8 @@
         tanggal_rapor: '20 Desember 2026'
       },
 
-      waliKelasOverride: JSON.parse(localStorage.getItem('erapor_sd_wali_override') || '{}'),
-      nilaiKeterampilanMap: JSON.parse(localStorage.getItem('erapor_sd_nilai_keterampilan') || '{}'),
+      waliKelasOverride: safeJsonParse('erapor_sd_wali_override', {}),
+      nilaiKeterampilanMap: safeJsonParse('erapor_sd_nilai_keterampilan', {}),
 
       kelasList: [],
       guruList: [],
@@ -419,10 +477,81 @@
     }
 
     // =========================================================================
+    // PENYIMPANAN LOKAL (MODE OFFLINE / FALLBACK TANPA SUPABASE)
+    // =========================================================================
+    const LOCAL_DB_KEY = 'erapor_sd_local_db_v1';
+
+    function saveLocalDb() {
+      if (!isLocalMode()) return;
+      try {
+        localStorage.setItem(LOCAL_DB_KEY, JSON.stringify({
+          sekolah: state.sekolah,
+          kelasList: state.kelasList,
+          guruList: state.guruList,
+          mapelList: state.mapelList,
+          siswaList: state.siswaList,
+          tpList: state.tpList,
+          nilaiRaporList: state.nilaiRaporList,
+          nilaiP3List: state.nilaiP3List,
+          nilaiEkskulList: state.nilaiEkskulList,
+          dataWaliList: state.dataWaliList
+        }));
+      } catch (_) {}
+    }
+
+    function loadLocalDb() {
+      const saved = safeJsonParse(LOCAL_DB_KEY, null);
+      if (saved && typeof saved === 'object') {
+        if (saved.sekolah) state.sekolah = { ...state.sekolah, ...saved.sekolah };
+        state.kelasList = Array.isArray(saved.kelasList) ? saved.kelasList : [];
+        state.guruList = Array.isArray(saved.guruList) ? saved.guruList : [];
+        state.mapelList = Array.isArray(saved.mapelList) ? saved.mapelList : [];
+        state.siswaList = Array.isArray(saved.siswaList) ? saved.siswaList : [];
+        state.tpList = Array.isArray(saved.tpList) ? saved.tpList : [];
+        state.nilaiRaporList = Array.isArray(saved.nilaiRaporList) ? saved.nilaiRaporList : [];
+        state.nilaiP3List = Array.isArray(saved.nilaiP3List) ? saved.nilaiP3List : [];
+        state.nilaiEkskulList = Array.isArray(saved.nilaiEkskulList) ? saved.nilaiEkskulList : [];
+        state.dataWaliList = Array.isArray(saved.dataWaliList) ? saved.dataWaliList : [];
+      } else {
+        // Seed minimal mapel & kelas standar SD untuk pemakaian awal di mode lokal
+        state.kelasList = [
+          { id: 'kls-1', nama_kelas: 'I-A', tingkat: 1, fase: 'A', wali_kelas_id: null },
+          { id: 'kls-2', nama_kelas: 'II-A', tingkat: 2, fase: 'A', wali_kelas_id: null },
+          { id: 'kls-3', nama_kelas: 'III-A', tingkat: 3, fase: 'B', wali_kelas_id: null },
+          { id: 'kls-4', nama_kelas: 'IV-A', tingkat: 4, fase: 'B', wali_kelas_id: null },
+          { id: 'kls-5', nama_kelas: 'V-A', tingkat: 5, fase: 'C', wali_kelas_id: null },
+          { id: 'kls-6', nama_kelas: 'VI-A', tingkat: 6, fase: 'C', wali_kelas_id: null }
+        ];
+        state.mapelList = [
+          { id: 'mpl-1', kode_mapel: 'PAI', nama_mapel: 'Pendidikan Agama dan Budi Pekerti', kelompok: 'Wajib', urutan: 1 },
+          { id: 'mpl-2', kode_mapel: 'PPKN', nama_mapel: 'Pendidikan Pancasila', kelompok: 'Wajib', urutan: 2 },
+          { id: 'mpl-3', kode_mapel: 'BIND', nama_mapel: 'Bahasa Indonesia', kelompok: 'Wajib', urutan: 3 },
+          { id: 'mpl-4', kode_mapel: 'MTK', nama_mapel: 'Matematika', kelompok: 'Wajib', urutan: 4 },
+          { id: 'mpl-5', kode_mapel: 'IPAS', nama_mapel: 'Ilmu Pengetahuan Alam dan Sosial (IPAS)', kelompok: 'Wajib', urutan: 5 },
+          { id: 'mpl-6', kode_mapel: 'PJOK', nama_mapel: 'Pendidikan Jasmani, Olahraga, dan Kesehatan', kelompok: 'Wajib', urutan: 6 },
+          { id: 'mpl-7', kode_mapel: 'SBDP', nama_mapel: 'Seni Budaya', kelompok: 'Wajib', urutan: 7 },
+          { id: 'mpl-8', kode_mapel: 'BING', nama_mapel: 'Bahasa Inggris', kelompok: 'Pilihan', urutan: 8 },
+          { id: 'mpl-9', kode_mapel: 'MULOK', nama_mapel: 'Muatan Lokal', kelompok: 'Muatan Lokal', urutan: 9 }
+        ];
+        saveLocalDb();
+      }
+      if (!state.selectedKelasId || !state.kelasList.some(k => k.id === state.selectedKelasId)) {
+        if (state.currentUser?.wali_kelas_id && state.kelasList.some(k => k.id === state.currentUser.wali_kelas_id)) {
+          state.selectedKelasId = state.currentUser.wali_kelas_id;
+        } else {
+          state.selectedKelasId = state.kelasList[0]?.id || '';
+        }
+      }
+      if (!state.selectedMapelId || !state.mapelList.some(m => m.id === state.selectedMapelId)) {
+        state.selectedMapelId = state.mapelList[0]?.id || '';
+      }
+    }
+
+    // =========================================================================
     // SINKRONISASI DATA MULTI-DEVICE DARI SUPABASE
     // =========================================================================
     function sbCheck(res) {
-      if (res && res.error) throw new Error(res.error.message || 'Terjadi kesalahan pada database Supabase.');
+      if (res && res.error) throw new Error(formatDbError(res.error));
       return res;
     }
 
@@ -443,8 +572,11 @@
       return String(val).trim();
     }
 
-    async function syncAllDataFromSupabase() {
-      if (IS_PREVIEW || !supabase) return;
+    async function syncAllDataFromSupabase(throwOnError = false) {
+      if (isLocalMode()) {
+        loadLocalDb();
+        return true;
+      }
       try {
         const [
           resSekolah, resKelas, resGuru, resMapel, resSiswa,
@@ -485,8 +617,12 @@
         if (!state.selectedMapelId || !state.mapelList.some(m => m.id === state.selectedMapelId)) {
           state.selectedMapelId = state.mapelList[0]?.id || '';
         }
+        return true;
       } catch (err) {
-        showToast('Gagal menyinkronkan data dari cloud: ' + err.message, 'error');
+        const msg = formatDbError(err, 'Gagal menyinkronkan data dari cloud');
+        if (throwOnError) throw new Error(msg);
+        showToast(msg, 'error');
+        return false;
       }
     }
 
@@ -574,7 +710,8 @@
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
 
     // SVG Logo Aplikasi e-Rapor SD (Buku Rapor & Lencana Capaian)
@@ -632,8 +769,104 @@
     // =========================================================================
     // HALAMAN LOGIN & PENDAFTARAN GURU / WALI KELAS (HYBRID AUTH)
     // =========================================================================
+    function openDbConfigModal(onSaved) {
+      const curMode = isLocalMode() ? 'local' : 'cloud';
+      openModal('Pengaturan Koneksi Database', `
+        <form id="form-db-config" class="space-y-4 text-xs">
+          <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-amber-900 leading-relaxed">
+            <strong>Catatan:</strong> Jika muncul galat <code>NetworkError when attempting to fetch resource</code>, artinya URL proyek Supabase yang lama sudah tidak aktif/terhapus. Anda bisa menggantinya dengan URL proyek Supabase baru atau beralih ke <strong>Mode Penyimpanan Lokal</strong> agar langsung bisa daftar &amp; login.
+          </div>
+
+          <div>
+            <label class="font-bold text-slate-700 block mb-1.5">Mode Penyimpanan Data</label>
+            <select id="cfg-db-mode" class="w-full border border-slate-300 rounded-xl px-3 py-2 font-bold bg-white">
+              <option value="cloud" ${curMode === 'cloud' ? 'selected' : ''}>Cloud Supabase (Sinkronisasi Multi-Device)</option>
+              <option value="local" ${curMode === 'local' ? 'selected' : ''}>Penyimpanan Lokal (Perangkat Ini / Tanpa Server)</option>
+            </select>
+          </div>
+
+          <div id="cfg-cloud-fields" class="space-y-3 ${curMode === 'local' ? 'hidden' : ''}">
+            <div>
+              <label class="font-bold text-slate-700 block mb-1">Supabase Project URL *</label>
+              <input type="url" id="cfg-sb-url" value="${esc(SUPABASE_URL)}" placeholder="https://xxxxxxxxxxxx.supabase.co" class="w-full border border-slate-300 rounded-xl px-3 py-2 font-mono text-xs" />
+            </div>
+            <div>
+              <label class="font-bold text-slate-700 block mb-1">Supabase Publishable / Anon Key *</label>
+              <input type="text" id="cfg-sb-key" value="${esc(SUPABASE_ANON_KEY)}" placeholder="sb_publishable_... atau eyJhbGciOi..." class="w-full border border-slate-300 rounded-xl px-3 py-2 font-mono text-xs" />
+            </div>
+          </div>
+
+          <div id="cfg-test-status" class="hidden rounded-xl p-2.5 text-xs font-semibold"></div>
+
+          <div class="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-200">
+            <button type="button" onclick="document.getElementById('close-modal-btn').click()" class="px-4 py-2 rounded-xl bg-slate-100 font-bold text-slate-600">Batal</button>
+            <button type="submit" id="btn-save-db-cfg" class="px-5 py-2 rounded-xl bg-red-700 hover:bg-red-800 text-white font-bold shadow-sm">Simpan &amp; Terapkan</button>
+          </div>
+        </form>
+      `, 'max-w-lg');
+
+      const modeSel = document.getElementById('cfg-db-mode');
+      const cloudFields = document.getElementById('cfg-cloud-fields');
+      const statusBox = document.getElementById('cfg-test-status');
+      modeSel.onchange = () => {
+        cloudFields.classList.toggle('hidden', modeSel.value === 'local');
+        statusBox.classList.add('hidden');
+      };
+
+      document.getElementById('form-db-config').onsubmit = async (e) => {
+        e.preventDefault();
+        const mode = modeSel.value;
+        const url = document.getElementById('cfg-sb-url').value.trim().replace(/\/+$/, '');
+        const key = document.getElementById('cfg-sb-key').value.trim();
+        const btnSave = document.getElementById('btn-save-db-cfg');
+
+        if (mode === 'cloud') {
+          if (!url.startsWith('https://') || !key) {
+            showToast('Masukkan URL Supabase (https://...) dan API Key yang valid.', 'error');
+            return;
+          }
+          btnSave.disabled = true;
+          btnSave.textContent = 'Menguji Koneksi...';
+          statusBox.className = 'rounded-xl p-2.5 text-xs font-semibold bg-blue-50 text-blue-800 border border-blue-200';
+          statusBox.textContent = 'Menghubungi server Supabase...';
+          statusBox.classList.remove('hidden');
+
+          try {
+            const resp = await fetch(`${url}/rest/v1/`, {
+              method: 'GET',
+              headers: { apikey: key, Authorization: `Bearer ${key}` }
+            });
+            if (!resp.ok && resp.status !== 404) {
+              throw new Error(`Server merespons status ${resp.status}. Periksa kembali API Key Anda.`);
+            }
+          } catch (err) {
+            btnSave.disabled = false;
+            btnSave.textContent = 'Simpan & Terapkan';
+            statusBox.className = 'rounded-xl p-2.5 text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200';
+            statusBox.textContent = isNetworkFetchError(err)
+              ? 'Koneksi gagal! Domain Supabase tidak ditemukan atau proyek belum aktif. Pastikan proyek Supabase aktif atau pilih Mode Penyimpanan Lokal.'
+              : ('Koneksi gagal: ' + err.message);
+            return;
+          }
+        }
+
+        applyDbConfig({ mode, url, key });
+        closeModal();
+        showToast(mode === 'local'
+          ? 'Mode Penyimpanan Lokal diaktifkan! Anda dapat langsung mendaftar & masuk.'
+          : 'Koneksi Supabase baru berhasil disimpan & terhubung!', 'success');
+        if (typeof onSaved === 'function') onSaved();
+      };
+    }
+
+    function showLoginNetworkAlert() {
+      const box = document.getElementById('login-network-alert');
+      if (box) box.classList.remove('hidden');
+    }
+
     function renderLoginScreen() {
       const root = document.getElementById('erapor-app-root');
+      const localActive = isLocalMode();
       root.innerHTML = `
         <div class="min-h-screen w-full bg-gradient-to-br from-blue-950 via-blue-800 to-sky-600 flex items-center justify-center p-4 overflow-y-auto relative">
           <div class="absolute top-10 left-10 w-64 h-64 bg-sky-400/20 rounded-full blur-3xl pointer-events-none"></div>
@@ -646,12 +879,31 @@
               <h1 class="text-xl font-extrabold tracking-tight">e-Rapor SD</h1>
               <p class="text-xs text-rose-100 mt-0.5">Kementerian Pendidikan Dasar dan Menengah</p>
               <div class="mt-2.5 inline-flex items-center gap-1.5 bg-white/15 backdrop-blur-md px-3 py-1 rounded-full text-[11px] font-semibold border border-white/25">
-                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                <span>Sinkronisasi Akun Multi-Device Aktif</span>
+                <span class="w-2 h-2 rounded-full ${localActive ? 'bg-amber-300' : 'bg-emerald-400 animate-pulse'}"></span>
+                <span>${localActive ? 'Mode Penyimpanan Lokal Aktif' : 'Sinkronisasi Akun Multi-Device Aktif'}</span>
               </div>
             </div>
 
             <div class="p-5 sm:p-6">
+              <!-- Peringatan Koneksi Server (Muncul otomatis jika Supabase tidak dapat dijangkau) -->
+              <div id="login-network-alert" class="hidden mb-4 bg-rose-50 border border-rose-200 rounded-2xl p-3.5 text-xs text-rose-900 space-y-2.5">
+                <div class="font-bold flex items-center gap-1.5 text-rose-700">
+                  <i data-lucide="wifi-off" class="w-4 h-4 shrink-0"></i>
+                  <span>Server Supabase Tidak Dapat Dijangkau</span>
+                </div>
+                <p class="text-[11px] leading-relaxed text-rose-800">
+                  Domain database Supabase saat ini tidak merespons (kemungkinan proyek terhapus atau nonaktif). Pilih salah satu solusi di bawah:
+                </p>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" id="btn-quick-local-mode" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-xl font-bold text-[11px] transition">
+                    Aktifkan Mode Lokal
+                  </button>
+                  <button type="button" id="btn-alert-open-db-cfg" class="flex-1 bg-white hover:bg-rose-100 text-rose-700 border border-rose-300 px-3 py-1.5 rounded-xl font-bold text-[11px] transition">
+                    Ganti URL Supabase
+                  </button>
+                </div>
+              </div>
+
               <!-- Tab Mode: Masuk Guru | Daftar Guru | Admin -->
               <div class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl mb-5">
                 <button type="button" id="tab-mode-guru-login" class="py-2 px-2 rounded-lg text-[11px] sm:text-xs font-bold bg-red-700 text-white shadow-sm transition">
@@ -760,12 +1012,32 @@
                   <span>Daftar & Simpan Akun Guru</span>
                 </button>
               </form>
+
+              <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-center">
+                <button type="button" id="btn-open-db-config" class="text-[11px] font-bold text-slate-500 hover:text-red-700 flex items-center gap-1.5 transition">
+                  <i data-lucide="database" class="w-3.5 h-3.5"></i>
+                  <span>Pengaturan Database Supabase / Mode Lokal</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
       `;
 
       if (window.lucide) window.lucide.createIcons();
+
+      const btnOpenDbCfg = document.getElementById('btn-open-db-config');
+      if (btnOpenDbCfg) btnOpenDbCfg.onclick = () => openDbConfigModal(() => renderLoginScreen());
+      const btnAlertDbCfg = document.getElementById('btn-alert-open-db-cfg');
+      if (btnAlertDbCfg) btnAlertDbCfg.onclick = () => openDbConfigModal(() => renderLoginScreen());
+      const btnQuickLocal = document.getElementById('btn-quick-local-mode');
+      if (btnQuickLocal) {
+        btnQuickLocal.onclick = () => {
+          applyDbConfig({ mode: 'local', url: SUPABASE_URL, key: SUPABASE_ANON_KEY });
+          showToast('Mode Penyimpanan Lokal aktif! Anda bisa langsung Daftar Guru atau Masuk.', 'success');
+          renderLoginScreen();
+        };
+      }
 
       const tabGuruLogin = document.getElementById('tab-mode-guru-login');
       const tabGuruDaftar = document.getElementById('tab-mode-guru-daftar');
@@ -844,7 +1116,17 @@
         btnReg.innerHTML = `<span class="animate-spin inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full"></span><span>Mendaftarkan Akun...</span>`;
 
         try {
-          if (IS_PREVIEW) {
+          if (isLocalMode()) {
+            loadLocalDb();
+            const qUser = usernameVal.toLowerCase();
+            const qNama = nama.toLowerCase();
+            const dup = state.guruList.some(g =>
+              (g.username && g.username.trim().toLowerCase() === qUser) ||
+              (g.nama_lengkap && g.nama_lengkap.trim().toLowerCase() === qNama)
+            );
+            if (dup) {
+              throw new Error('Akun dengan Nama atau NIP tersebut sudah terdaftar. Silakan langsung masuk di tab Masuk Guru.');
+            }
             state.guruList.push({
               id: 'guru-' + Date.now(),
               username: usernameVal,
@@ -854,6 +1136,10 @@
               role: roleCombined,
               wali_kelas_id: null
             });
+            if (state.sekolah.nama_sekolah === 'SD NEGERI 1 CONTOH' && namaSekolah) {
+              state.sekolah.nama_sekolah = namaSekolah;
+            }
+            saveLocalDb();
           } else {
             // Cek apakah NIP/Nama sudah terdaftar sebelumnya (aman dari karakter khusus)
             const [byUser, byNama] = await Promise.all([
@@ -890,7 +1176,8 @@
           userInput.value = cleanNip || nama;
           document.getElementById('login-password').value = password;
         } catch (err) {
-          showToast(err.message, 'error');
+          if (isNetworkFetchError(err)) showLoginNetworkAlert();
+          showToast(formatDbError(err, 'Gagal mendaftar akun guru'), 'error');
         } finally {
           btnReg.disabled = false;
           btnReg.innerHTML = `<i data-lucide="user-plus" class="w-4 h-4"></i><span>Daftar & Simpan Akun Guru</span>`;
@@ -928,39 +1215,48 @@
       try {
         state.selectedSemester = semester;
 
-        if (IS_PREVIEW) {
-          initPreviewDummyData();
+        if (isLocalMode()) {
+          if (IS_PREVIEW) initPreviewDummyData();
+          else loadLocalDb();
+
           if (roleType === 'admin') {
             state.currentUser = {
-              id: 'admin-preview',
+              id: 'admin-local',
               roleType: 'admin',
-              nama: 'Operator SD Negeri 1 Contoh',
-              nip: '198501012010011001',
-              username: identifier || 'admin@sdn1contoh.sch.id',
-              jabatan: 'Administrator Sekolah',
+              nama: 'Administrator Sekolah',
+              nip: '-',
+              username: identifier || 'admin@sekolah.sch.id',
+              jabatan: 'Admin / Operator Dapodik',
               wali_kelas_id: state.kelasList[0]?.id || ''
             };
+            localStorage.setItem('erapor_sd_session', JSON.stringify({ roleType: 'admin', username: state.currentUser.username, semester }));
           } else {
             const q = identifier.toLowerCase();
             const foundGuru = state.guruList.find(g =>
               g.password === password && (
-                g.nama_lengkap.toLowerCase() === q ||
-                (g.nip && g.nip.toLowerCase() === q) ||
-                g.username.toLowerCase() === q
+                (g.nama_lengkap && g.nama_lengkap.trim().toLowerCase() === q) ||
+                (g.nip && g.nip !== '-' && g.nip.trim().toLowerCase() === q) ||
+                (g.username && g.username.trim().toLowerCase() === q)
               )
             );
-            if (!foundGuru) throw new Error('Nama / NIP atau Password tidak cocok.');
+            if (!foundGuru) {
+              throw new Error('Nama Lengkap / NIP atau Password tidak ditemukan. Silakan periksa kembali atau klik tab "Daftar Guru".');
+            }
             const parsed = parseGuruRoleAndSchool(foundGuru.role, state.sekolah.nama_sekolah);
             state.sekolah.nama_sekolah = parsed.namaSekolah;
             state.currentUser = {
               id: foundGuru.id,
               roleType: 'guru',
               nama: foundGuru.nama_lengkap,
-              nip: foundGuru.nip,
+              nip: foundGuru.nip || '-',
               username: foundGuru.username,
               jabatan: parsed.jabatan,
-              wali_kelas_id: foundGuru.wali_kelas_id
+              wali_kelas_id: foundGuru.wali_kelas_id || ''
             };
+            if (foundGuru.wali_kelas_id && state.kelasList.some(k => k.id === foundGuru.wali_kelas_id)) {
+              state.selectedKelasId = foundGuru.wali_kelas_id;
+            }
+            localStorage.setItem('erapor_sd_session', JSON.stringify({ roleType: 'guru', guruId: foundGuru.id, semester }));
           }
           showToast(`Selamat datang, ${state.currentUser.nama}!`, 'success');
           renderMainShell();
@@ -973,7 +1269,7 @@
             email: identifier,
             password: password
           });
-          if (error) throw new Error('Email atau password Admin salah: ' + error.message);
+          if (error) throw new Error(formatDbError(error, 'Email atau password Admin salah'));
 
           state.currentUser = {
             id: data.user.id,
@@ -984,6 +1280,7 @@
             jabatan: 'Admin / Operator Dapodik',
             wali_kelas_id: ''
           };
+          await syncAllDataFromSupabase(true);
           localStorage.setItem('erapor_sd_session', JSON.stringify({ roleType: 'admin', semester }));
         } else {
           // Login Guru / Wali Kelas menggunakan Nama Lengkap ATAU NIP + Password
@@ -992,7 +1289,7 @@
             .select('*')
             .eq('password', password);
 
-          if (error) throw new Error('Gagal memeriksa akun guru: ' + error.message);
+          if (error) throw new Error(formatDbError(error, 'Gagal memeriksa akun guru'));
 
           const q = identifier.toLowerCase();
           const matched = (gurus || []).find(g =>
@@ -1005,10 +1302,7 @@
             throw new Error('Nama Lengkap / NIP atau Password tidak ditemukan. Silakan periksa kembali atau klik tab "Daftar Guru".');
           }
 
-          await syncAllDataFromSupabase();
           const parsed = parseGuruRoleAndSchool(matched.role, state.sekolah.nama_sekolah);
-          state.sekolah.nama_sekolah = parsed.namaSekolah;
-
           state.currentUser = {
             id: matched.id,
             roleType: 'guru',
@@ -1018,17 +1312,20 @@
             jabatan: parsed.jabatan,
             wali_kelas_id: matched.wali_kelas_id || ''
           };
+          await syncAllDataFromSupabase(true);
+          if (parsed.namaSekolah) state.sekolah.nama_sekolah = parsed.namaSekolah;
+
           localStorage.setItem('erapor_sd_session', JSON.stringify({ roleType: 'guru', guruId: matched.id, semester }));
           showToast(`Berhasil masuk sebagai ${state.currentUser.nama}`, 'success');
           renderMainShell();
           return;
         }
 
-        await syncAllDataFromSupabase();
         showToast(`Berhasil masuk sebagai ${state.currentUser.nama}`, 'success');
         renderMainShell();
       } catch (err) {
-        showToast(err.message, 'error');
+        if (isNetworkFetchError(err)) showLoginNetworkAlert();
+        showToast(formatDbError(err), 'error');
         if (btn) {
           btn.disabled = false;
           btn.innerHTML = `<i data-lucide="log-in" class="w-4 h-4"></i><span>Masuk Aplikasi</span>`;
@@ -1038,8 +1335,8 @@
     }
 
     async function handleLogout() {
-      if (!IS_PREVIEW && supabase && state.currentUser?.roleType === 'admin') {
-        await supabase.auth.signOut();
+      if (!isLocalMode() && supabase && state.currentUser?.roleType === 'admin') {
+        try { await supabase.auth.signOut(); } catch (_) {}
       }
       localStorage.removeItem('erapor_sd_session');
       state.currentUser = null;
@@ -1085,7 +1382,7 @@
               <div class="flex items-center gap-2">
                 <span class="font-extrabold text-base sm:text-xl tracking-tight leading-none">e-Rapor SD</span>
                 <span class="hidden sm:inline-flex items-center gap-1 bg-white/15 px-2 py-0.5 rounded-full text-[10px] font-bold border border-white/25">
-                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Cloud Sync
+                  <span class="w-1.5 h-1.5 rounded-full ${isLocalMode() ? 'bg-amber-300' : 'bg-emerald-400 animate-pulse'}"></span> ${isLocalMode() ? 'Mode Lokal' : 'Cloud Sync'}
                 </span>
               </div>
               <p class="text-[11px] sm:text-xs text-rose-100 font-medium mt-0.5">Kementerian Pendidikan Dasar dan Menengah</p>
@@ -1259,8 +1556,10 @@
       document.getElementById('btn-sync-cloud-top').onclick = async () => {
         const btn = document.getElementById('btn-sync-cloud-top');
         btn.disabled = true;
-        await syncAllDataFromSupabase();
-        showToast('Data berhasil disinkronkan dari cloud!', 'success');
+        const ok = await syncAllDataFromSupabase();
+        if (ok) {
+          showToast(isLocalMode() ? 'Data lokal dimuat ulang!' : 'Data berhasil disinkronkan dari cloud!', 'success');
+        }
         renderMainShell();
       };
 
@@ -1341,7 +1640,7 @@
       const totalMapel = state.mapelList.length;
       const totalTP = state.tpList.length;
 
-      const nilaiSmt = state.nilaiRaporList.filter(n => String(n.semester) === String(state.selectedSemester));
+      const nilaiSmt = state.nilaiRaporList.filter(n => String(n.semester) === String(state.selectedSemester) && tahunMatch(n));
       const tuntasCount = nilaiSmt.filter(n => Number(n.nilai_akhir) >= 75).length;
       const perluPendampinganCount = nilaiSmt.filter(n => Number(n.nilai_akhir) < 75).length;
       const pctTercapai = nilaiSmt.length > 0 ? Math.round((tuntasCount / nilaiSmt.length) * 100) : 0;
@@ -1351,8 +1650,8 @@
       const siswaBinaan = state.siswaList.filter(s => s.kelas_id === walasKelasId);
       const nilaiBinaan = nilaiSmt.filter(n => n.kelas_id === walasKelasId);
       const deskripsiBinaan = nilaiBinaan.filter(n => (n.deskripsi_tertinggi || '').trim().length > 0);
-      const ekskulBinaan = state.nilaiEkskulList.filter(e => e.kelas_id === walasKelasId && String(e.semester) === String(state.selectedSemester));
-      const sikapBinaan = state.nilaiP3List.filter(p => p.kelas_id === walasKelasId && String(p.semester) === String(state.selectedSemester));
+      const ekskulBinaan = state.nilaiEkskulList.filter(e => e.kelas_id === walasKelasId && String(e.semester) === String(state.selectedSemester) && tahunMatch(e));
+      const sikapBinaan = state.nilaiP3List.filter(p => p.kelas_id === walasKelasId && String(p.semester) === String(state.selectedSemester) && tahunMatch(p));
 
       container.innerHTML = `
         <!-- Breadcrumb Bar -->
@@ -1686,8 +1985,9 @@
             `Yakin ingin menghapus siswa "${sObj?.nama_siswa || 'ini'}"? Data nilai terkait mungkin tidak akan tampil lagi.`,
             async () => {
               try {
-                if (IS_PREVIEW) {
+                if (isLocalMode()) {
                   state.siswaList = state.siswaList.filter(s => s.id !== id);
+                  saveLocalDb();
                 } else {
                   sbCheck(await supabase.from('siswa').delete().eq('id', id));
                   await syncAllDataFromSupabase();
@@ -1696,7 +1996,7 @@
                 renderDataSiswaPage(container);
                 if (window.lucide) window.lucide.createIcons();
               } catch (err) {
-                showToast('Gagal menghapus siswa: ' + err.message, 'error');
+                showToast(formatDbError(err, 'Gagal menghapus siswa'), 'error');
               }
             }
           );
@@ -1791,6 +2091,7 @@
       };
 
       document.getElementById('btn-proses-import-siswa').onclick = () => {
+        const btnImpSiswa = document.getElementById('btn-proses-import-siswa');
         const fileEl = document.getElementById('input-file-siswa-excel');
         const targetKelasId = document.getElementById('import-siswa-kelas-target').value;
         if (!fileEl.files || fileEl.files.length === 0) {
@@ -1802,7 +2103,12 @@
           return;
         }
 
+        btnImpSiswa.disabled = true;
         const reader = new FileReader();
+        reader.onerror = () => {
+          btnImpSiswa.disabled = false;
+          showToast('Gagal membaca file dari perangkat.', 'error');
+        };
         reader.onload = async (ev) => {
           try {
             const data = new Uint8Array(ev.target.result);
@@ -1836,10 +2142,11 @@
               return;
             }
 
-            if (IS_PREVIEW) {
+            if (isLocalMode()) {
               newStudents.forEach((st, idx) => {
                 state.siswaList.push({ id: 's-' + Date.now() + '-' + idx, ...st });
               });
+              saveLocalDb();
             } else {
               const { error } = await supabase.from('siswa').insert(newStudents);
               if (error) throw error;
@@ -1852,7 +2159,9 @@
             renderDataSiswaPage(parentContainer);
             if (window.lucide) window.lucide.createIcons();
           } catch (err) {
-            showToast('Gagal membaca file Excel: ' + err.message, 'error');
+            showToast(formatDbError(err, 'Gagal membaca/import file Excel'), 'error');
+          } finally {
+            btnImpSiswa.disabled = false;
           }
         };
         reader.readAsArrayBuffer(fileEl.files[0]);
@@ -1932,13 +2241,14 @@
         payload.nama_siswa = payload.nama_siswa.toUpperCase();
 
         try {
-          if (IS_PREVIEW) {
+          if (isLocalMode()) {
             if (isEdit) {
               const idx = state.siswaList.findIndex(item => item.id === s.id);
-              state.siswaList[idx] = { ...s, ...payload };
+              if (idx >= 0) state.siswaList[idx] = { ...s, ...payload };
             } else {
               state.siswaList.push({ id: 's-' + Date.now(), ...payload });
             }
+            saveLocalDb();
           } else {
             if (isEdit) {
               const { error } = await supabase.from('siswa').update(payload).eq('id', s.id);
@@ -1954,7 +2264,7 @@
           renderDataSiswaPage(parentContainer);
           if (window.lucide) window.lucide.createIcons();
         } catch (err) {
-          showToast('Gagal menyimpan data siswa: ' + err.message, 'error');
+          showToast(formatDbError(err, 'Gagal menyimpan data siswa'), 'error');
         }
       };
     }
@@ -1965,7 +2275,7 @@
     function renderTPPage(container) {
       const mapelId = state.selectedMapelId || (state.mapelList[0]?.id || '');
       const klsObj = state.kelasList.find(k => k.id === state.selectedKelasId) || state.kelasList[0];
-      const tingkatFilter = klsObj ? Number(klsObj.tingkat) : 6;
+      const tingkatFilter = state.selectedTpTingkat !== null ? Number(state.selectedTpTingkat) : (klsObj ? Number(klsObj.tingkat) : 6);
       const tpFiltered = state.tpList.filter(tp => tp.mapel_id === mapelId && Number(tp.tingkat) === tingkatFilter && String(tp.semester) === String(state.selectedSemester));
 
       container.innerHTML = `
@@ -2061,6 +2371,7 @@
 
       document.getElementById('tp-tingkat-select').onchange = (e) => {
         const t = Number(e.target.value);
+        state.selectedTpTingkat = t;
         const matchKls = state.kelasList.find(k => Number(k.tingkat) === t);
         if (matchKls) state.selectedKelasId = matchKls.id;
         renderTPPage(container);
@@ -2069,11 +2380,17 @@
 
       document.getElementById('tp-semester-select').onchange = (e) => {
         state.selectedSemester = e.target.value;
+        const hdr = document.getElementById('header-semester-sel');
+        if (hdr) hdr.value = state.selectedSemester;
         renderTPPage(container);
         if (window.lucide) window.lucide.createIcons();
       };
 
       document.getElementById('btn-tambah-tp').onclick = () => {
+        if (state.mapelList.length === 0) {
+          showToast('Silakan tambahkan Mata Pelajaran terlebih dahulu di menu Pengaturan & Akun.', 'error');
+          return;
+        }
         openModal('Tambah Tujuan Pembelajaran (TP)', `
           <form id="form-add-tp" class="space-y-4 text-xs">
             <div class="grid grid-cols-2 gap-3">
@@ -2119,8 +2436,9 @@
           }));
 
           try {
-            if (IS_PREVIEW) {
-              newRecords.forEach((rec, i) => state.tpList.push({ id: 'tp-' + Date.now() + i, ...rec }));
+            if (isLocalMode()) {
+              newRecords.forEach((rec, i) => state.tpList.push({ id: 'tp-' + Date.now() + '-' + i, ...rec }));
+              saveLocalDb();
             } else {
               const { error } = await supabase.from('tujuan_pembelajaran').insert(newRecords);
               if (error) throw error;
@@ -2131,7 +2449,7 @@
             renderTPPage(container);
             if (window.lucide) window.lucide.createIcons();
           } catch (err) {
-            showToast('Gagal menyimpan TP: ' + err.message, 'error');
+            showToast(formatDbError(err, 'Gagal menyimpan TP'), 'error');
           }
         };
       };
@@ -2145,17 +2463,18 @@
             for (const inp of inputs) {
               const id = inp.getAttribute('data-tp-id');
               const val = inp.value.trim();
-              if (IS_PREVIEW) {
+              if (isLocalMode()) {
                 const idx = state.tpList.findIndex(t => t.id === id);
                 if (idx >= 0) state.tpList[idx].deskripsi_tp = val;
               } else {
                 sbCheck(await supabase.from('tujuan_pembelajaran').update({ deskripsi_tp: val }).eq('id', id));
               }
             }
-            if (!IS_PREVIEW) await syncAllDataFromSupabase();
+            if (isLocalMode()) saveLocalDb();
+            else await syncAllDataFromSupabase();
             showToast('Perubahan Tujuan Pembelajaran berhasil disimpan!', 'success');
           } catch (err) {
-            showToast('Gagal menyimpan perubahan TP: ' + err.message, 'error');
+            showToast(formatDbError(err, 'Gagal menyimpan perubahan TP'), 'error');
           } finally {
             btnSaveEdit.disabled = false;
           }
@@ -2169,8 +2488,9 @@
           if (!item) return;
           const nextStatus = item.status === 'Aktif' ? 'Nonaktif' : 'Aktif';
           try {
-            if (IS_PREVIEW) {
+            if (isLocalMode()) {
               item.status = nextStatus;
+              saveLocalDb();
             } else {
               sbCheck(await supabase.from('tujuan_pembelajaran').update({ status: nextStatus }).eq('id', id));
               await syncAllDataFromSupabase();
@@ -2178,7 +2498,7 @@
             renderTPPage(container);
             if (window.lucide) window.lucide.createIcons();
           } catch (err) {
-            showToast('Gagal mengubah status TP: ' + err.message, 'error');
+            showToast(formatDbError(err, 'Gagal mengubah status TP'), 'error');
           }
         };
       });
@@ -2191,8 +2511,9 @@
             'Yakin ingin menghapus Tujuan Pembelajaran ini?',
             async () => {
               try {
-                if (IS_PREVIEW) {
+                if (isLocalMode()) {
                   state.tpList = state.tpList.filter(t => t.id !== id);
+                  saveLocalDb();
                 } else {
                   sbCheck(await supabase.from('tujuan_pembelajaran').delete().eq('id', id));
                   await syncAllDataFromSupabase();
@@ -2201,7 +2522,7 @@
                 renderTPPage(container);
                 if (window.lucide) window.lucide.createIcons();
               } catch (err) {
-                showToast('Gagal menghapus TP: ' + err.message, 'error');
+                showToast(formatDbError(err, 'Gagal menghapus TP'), 'error');
               }
             }
           );
@@ -2277,7 +2598,7 @@
                 ${siswaKelas.length === 0 ? `
                   <tr><td colspan="6" class="py-8 text-center text-slate-400">Belum ada siswa pada kelas ini.</td></tr>
                 ` : siswaKelas.map((s, idx) => {
-                  const existing = state.nilaiRaporList.find(n => n.siswa_id === s.id && n.mapel_id === mapelId && String(n.semester) === String(state.selectedSemester)) || {
+                  const existing = state.nilaiRaporList.find(n => n.siswa_id === s.id && n.mapel_id === mapelId && String(n.semester) === String(state.selectedSemester) && tahunMatch(n)) || {
                     nilai_akhir: '', tp_optimal_ids: [], tp_peningkatan_ids: [], deskripsi_tertinggi: '', deskripsi_terendah: ''
                   };
                   const ketKey = `${s.id}_${mapelId}_${state.selectedSemester}`;
@@ -2345,7 +2666,13 @@
 
       document.getElementById('nilai-kelas-sel').onchange = (e) => { state.selectedKelasId = e.target.value; renderInputNilaiPage(container); if (window.lucide) window.lucide.createIcons(); };
       document.getElementById('nilai-mapel-sel').onchange = (e) => { state.selectedMapelId = e.target.value; renderInputNilaiPage(container); if (window.lucide) window.lucide.createIcons(); };
-      document.getElementById('nilai-smt-sel').onchange = (e) => { state.selectedSemester = e.target.value; renderInputNilaiPage(container); if (window.lucide) window.lucide.createIcons(); };
+      document.getElementById('nilai-smt-sel').onchange = (e) => {
+        state.selectedSemester = e.target.value;
+        const hdr = document.getElementById('header-semester-sel');
+        if (hdr) hdr.value = state.selectedSemester;
+        renderInputNilaiPage(container);
+        if (window.lucide) window.lucide.createIcons();
+      };
 
       document.getElementById('btn-switch-nilai-mode').onclick = () => {
         state.nilaiEditMode = state.nilaiEditMode === 'tp' ? 'deskripsi' : 'tp';
@@ -2356,6 +2683,10 @@
       const btnSave = document.getElementById('btn-simpan-nilai-rapor');
       if (btnSave) {
         btnSave.onclick = async () => {
+          if (!kelasId || !mapelId) {
+            showToast('Silakan pastikan Kelas dan Mata Pelajaran sudah tersedia di Pengaturan.', 'error');
+            return;
+          }
           const rows = document.querySelectorAll('[data-siswa-nilai-row]');
           btnSave.disabled = true;
           try {
@@ -2364,13 +2695,13 @@
               const nilaiVal = row.querySelector('.inp-nilai-akhir').value;
               const nilaiKetRaw = row.querySelector('.inp-nilai-keterampilan')?.value ?? '';
               const ketKey = `${siswaId}_${mapelId}_${state.selectedSemester}`;
-              if (nilaiKetRaw !== '') {
-                state.nilaiKeterampilanMap = { ...(state.nilaiKeterampilanMap || {}), [ketKey]: Math.min(100, Math.max(0, Number(nilaiKetRaw))) };
+              if (nilaiKetRaw !== '' && !isNaN(Number(nilaiKetRaw))) {
+                state.nilaiKeterampilanMap = { ...(state.nilaiKeterampilanMap || {}), [ketKey]: Math.min(100, Math.max(0, Math.round(Number(nilaiKetRaw)))) };
               }
-              if (nilaiVal === '') continue;
+              if (nilaiVal === '' || isNaN(Number(nilaiVal))) continue;
 
-              const nilaiNum = Math.min(100, Math.max(0, Number(nilaiVal)));
-              const nilaiKetNum = nilaiKetRaw !== '' ? Math.min(100, Math.max(0, Number(nilaiKetRaw))) : nilaiNum;
+              const nilaiNum = Math.min(100, Math.max(0, Math.round(Number(nilaiVal))));
+              const nilaiKetNum = (nilaiKetRaw !== '' && !isNaN(Number(nilaiKetRaw))) ? Math.min(100, Math.max(0, Math.round(Number(nilaiKetRaw)))) : nilaiNum;
               const existingIdx = state.nilaiRaporList.findIndex(n => n.siswa_id === siswaId && n.mapel_id === mapelId && String(n.semester) === String(state.selectedSemester) && tahunMatch(n));
               const prev = existingIdx >= 0 ? state.nilaiRaporList[existingIdx] : {};
 
@@ -2410,7 +2741,7 @@
                 deskripsi_terendah: descRendah
               };
 
-              if (IS_PREVIEW) {
+              if (isLocalMode()) {
                 if (existingIdx >= 0) state.nilaiRaporList[existingIdx] = { ...prev, ...payload, nilai_keterampilan: nilaiKetNum };
                 else state.nilaiRaporList.push({ id: 'nr-' + Date.now() + Math.random(), ...payload, nilai_keterampilan: nilaiKetNum });
               } else {
@@ -2422,12 +2753,13 @@
               }
             }
             localStorage.setItem('erapor_sd_nilai_keterampilan', JSON.stringify(state.nilaiKeterampilanMap || {}));
-            if (!IS_PREVIEW) await syncAllDataFromSupabase();
+            if (isLocalMode()) saveLocalDb();
+            else await syncAllDataFromSupabase();
             showToast('Nilai rapor & deskripsi capaian kompetensi berhasil disimpan!', 'success');
             renderInputNilaiPage(container);
             if (window.lucide) window.lucide.createIcons();
           } catch (err) {
-            showToast('Gagal menyimpan nilai: ' + err.message, 'error');
+            showToast(formatDbError(err, 'Gagal menyimpan nilai'), 'error');
           } finally {
             btnSave.disabled = false;
           }
@@ -2509,11 +2841,17 @@
 
       document.getElementById('imp-kelas').onchange = (e) => { state.selectedKelasId = e.target.value; renderImportNilaiPage(container); if (window.lucide) window.lucide.createIcons(); };
       document.getElementById('imp-mapel').onchange = (e) => { state.selectedMapelId = e.target.value; renderImportNilaiPage(container); if (window.lucide) window.lucide.createIcons(); };
-      document.getElementById('imp-semester').onchange = (e) => { state.selectedSemester = e.target.value; renderImportNilaiPage(container); if (window.lucide) window.lucide.createIcons(); };
+      document.getElementById('imp-semester').onchange = (e) => {
+        state.selectedSemester = e.target.value;
+        const hdr = document.getElementById('header-semester-sel');
+        if (hdr) hdr.value = state.selectedSemester;
+        renderImportNilaiPage(container);
+        if (window.lucide) window.lucide.createIcons();
+      };
 
       document.getElementById('btn-download-template-nilai').onclick = () => {
         const rows = siswaKelas.map((s, idx) => {
-          const ex = state.nilaiRaporList.find(n => n.siswa_id === s.id && n.mapel_id === mapelId && String(n.semester) === String(state.selectedSemester));
+          const ex = state.nilaiRaporList.find(n => n.siswa_id === s.id && n.mapel_id === mapelId && String(n.semester) === String(state.selectedSemester) && tahunMatch(n));
           return {
             'No': idx + 1,
             'NISN': s.nisn,
@@ -2534,6 +2872,10 @@
       };
 
       document.getElementById('btn-proses-import-nilai').onclick = () => {
+        if (!kelasId || !mapelId) {
+          showToast('Silakan pastikan Kelas dan Mata Pelajaran sudah tersedia di Pengaturan.', 'error');
+          return;
+        }
         const fileInput = document.getElementById('file-import-nilai');
         if (!fileInput.files || fileInput.files.length === 0) {
           showToast('Silakan pilih file Excel/CSV terlebih dahulu!', 'error');
@@ -2546,6 +2888,10 @@
         const btnImp = document.getElementById('btn-proses-import-nilai');
         btnImp.disabled = true;
         const reader = new FileReader();
+        reader.onerror = () => {
+          btnImp.disabled = false;
+          showToast('Gagal membaca file dari perangkat.', 'error');
+        };
         reader.onload = async (ev) => {
           try {
             const data = new Uint8Array(ev.target.result);
@@ -2557,8 +2903,8 @@
               const r = rows[i];
               const nisn = String(r['NISN'] || '').trim();
               const valRaw = r['Nilai (0-100)'] !== undefined && r['Nilai (0-100)'] !== '' ? r['Nilai (0-100)'] : r['NILAI'];
-              const nilaiNum = parseInt(valRaw, 10);
-              if (!nisn || isNaN(nilaiNum)) continue;
+              const nilaiNum = Math.round(Number(valRaw));
+              if (!nisn || valRaw === '' || valRaw === undefined || isNaN(nilaiNum)) continue;
 
               const siswa = siswaKelas.find(s => String(s.nisn).trim() === nisn);
               if (!siswa) continue;
@@ -2577,19 +2923,20 @@
               };
 
               const exIdx = state.nilaiRaporList.findIndex(n => n.siswa_id === siswa.id && n.mapel_id === mapelId && String(n.semester) === String(state.selectedSemester) && tahunMatch(n));
-              if (IS_PREVIEW) {
+              if (isLocalMode()) {
                 if (exIdx >= 0) state.nilaiRaporList[exIdx] = { ...state.nilaiRaporList[exIdx], ...payload };
-                else state.nilaiRaporList.push({ id: 'nr-' + Date.now() + i, ...payload });
+                else state.nilaiRaporList.push({ id: 'nr-' + Date.now() + '-' + i, ...payload });
               } else {
                 if (exIdx >= 0) sbCheck(await supabase.from('nilai_rapor').update(payload).eq('id', state.nilaiRaporList[exIdx].id));
                 else sbCheck(await supabase.from('nilai_rapor').insert([payload]));
               }
               importedCount++;
             }
-            if (!IS_PREVIEW) await syncAllDataFromSupabase();
+            if (isLocalMode()) saveLocalDb();
+            else await syncAllDataFromSupabase();
             showToast(`Berhasil mengimport ${importedCount} data nilai rapor!`, 'success');
           } catch (err) {
-            showToast('Gagal memproses file Excel: ' + err.message, 'error');
+            showToast(formatDbError(err, 'Gagal memproses file Excel'), 'error');
           } finally {
             btnImp.disabled = false;
           }
@@ -2672,7 +3019,7 @@
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                   ${siswaKelas.map((s, idx) => {
-                    const listN = state.nilaiRaporList.filter(n => n.siswa_id === s.id && String(n.semester) === String(state.selectedSemester));
+                    const listN = state.nilaiRaporList.filter(n => n.siswa_id === s.id && String(n.semester) === String(state.selectedSemester) && tahunMatch(n));
                     const avg = listN.length > 0 ? (listN.reduce((a, b) => a + Number(b.nilai_akhir), 0) / listN.length).toFixed(1) : '-';
                     return `
                       <tr class="hover:bg-slate-50">
@@ -2719,8 +3066,8 @@
               </thead>
               <tbody class="divide-y divide-slate-200">
                 ${state.mapelList.map((m, i) => {
-                  const n1 = state.nilaiRaporList.find(n => n.siswa_id === s.id && n.mapel_id === m.id && String(n.semester) === '1')?.nilai_akhir;
-                  const n2 = state.nilaiRaporList.find(n => n.siswa_id === s.id && n.mapel_id === m.id && String(n.semester) === '2')?.nilai_akhir;
+                  const n1 = state.nilaiRaporList.find(n => n.siswa_id === s.id && n.mapel_id === m.id && String(n.semester) === '1' && tahunMatch(n))?.nilai_akhir;
+                  const n2 = state.nilaiRaporList.find(n => n.siswa_id === s.id && n.mapel_id === m.id && String(n.semester) === '2' && tahunMatch(n))?.nilai_akhir;
                   const valid = [n1, n2].filter(v => v !== undefined && v !== null);
                   const rata = valid.length > 0 ? Math.round(valid.reduce((a, b) => a + Number(b), 0) / valid.length) : '-';
                   return `
@@ -2746,7 +3093,7 @@
           openModal(`Daftar Deskripsi Ketercapaian Kompetensi - ${s.nama_siswa}`, `
             <div class="space-y-2.5 text-xs">
               ${state.mapelList.map(m => {
-                const nr = state.nilaiRaporList.find(n => n.siswa_id === s.id && n.mapel_id === m.id && String(n.semester) === String(state.selectedSemester));
+                const nr = state.nilaiRaporList.find(n => n.siswa_id === s.id && n.mapel_id === m.id && String(n.semester) === String(state.selectedSemester) && tahunMatch(n));
                 return `
                   <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
                     <div class="font-extrabold text-blue-900 mb-1">${esc(m.nama_mapel)} (Nilai: ${nr?.nilai_akhir ?? '-'})</div>
@@ -2816,7 +3163,7 @@
                 ${siswaKelas.length === 0 ? `
                   <tr><td colspan="${dimObj.elemen.length + 2}" class="py-8 text-center text-slate-400">Belum ada siswa di kelas ini.</td></tr>
                 ` : siswaKelas.map((s, idx) => {
-                  const rec = state.nilaiP3List.find(p => p.siswa_id === s.id && p.dimensi === dimObj.nama && String(p.semester) === String(state.selectedSemester));
+                  const rec = state.nilaiP3List.find(p => p.siswa_id === s.id && p.dimensi === dimObj.nama && String(p.semester) === String(state.selectedSemester) && tahunMatch(p));
                   const elMap = (rec && typeof rec.elemen_capaian === 'object') ? rec.elemen_capaian : {};
                   return `
                     <tr class="hover:bg-slate-50" data-p3-siswa="${s.id}">
@@ -2851,7 +3198,13 @@
       `;
 
       document.getElementById('p3-kelas-sel').onchange = (e) => { state.selectedKelasId = e.target.value; renderNilaiKarakterPage(container); if (window.lucide) window.lucide.createIcons(); };
-      document.getElementById('p3-smt-sel').onchange = (e) => { state.selectedSemester = e.target.value; renderNilaiKarakterPage(container); if (window.lucide) window.lucide.createIcons(); };
+      document.getElementById('p3-smt-sel').onchange = (e) => {
+        state.selectedSemester = e.target.value;
+        const hdr = document.getElementById('header-semester-sel');
+        if (hdr) hdr.value = state.selectedSemester;
+        renderNilaiKarakterPage(container);
+        if (window.lucide) window.lucide.createIcons();
+      };
       document.getElementById('p3-dimensi-sel').onchange = (e) => { state.selectedDimensiId = e.target.value; renderNilaiKarakterPage(container); if (window.lucide) window.lucide.createIcons(); };
 
       document.getElementById('btn-apply-all-p3').onclick = () => {
@@ -2894,7 +3247,7 @@
               };
 
               const exIdx = state.nilaiP3List.findIndex(p => p.siswa_id === siswaId && p.dimensi === dimObj.nama && String(p.semester) === String(state.selectedSemester) && tahunMatch(p));
-              if (IS_PREVIEW) {
+              if (isLocalMode()) {
                 if (exIdx >= 0) state.nilaiP3List[exIdx] = { ...state.nilaiP3List[exIdx], ...payload };
                 else state.nilaiP3List.push({ id: 'p3-' + Date.now() + Math.random(), ...payload });
               } else {
@@ -2902,10 +3255,11 @@
                 else sbCheck(await supabase.from('nilai_karakter_p3').insert([payload]));
               }
             }
-            if (!IS_PREVIEW) await syncAllDataFromSupabase();
+            if (isLocalMode()) saveLocalDb();
+            else await syncAllDataFromSupabase();
             showToast('Nilai Karakter Profil Pelajar Pancasila berhasil disimpan!', 'success');
           } catch (err) {
-            showToast('Gagal menyimpan nilai karakter P3: ' + err.message, 'error');
+            showToast(formatDbError(err, 'Gagal menyimpan nilai karakter P3'), 'error');
           } finally {
             btnSimpanP3.disabled = false;
           }
@@ -2919,7 +3273,7 @@
     function renderEkskulPage(container) {
       const kelasId = state.selectedKelasId || (state.kelasList[0]?.id || '');
       const siswaKelas = state.siswaList.filter(s => s.kelas_id === kelasId);
-      const ekskulFiltered = state.nilaiEkskulList.filter(e => e.kelas_id === kelasId && String(e.semester) === String(state.selectedSemester));
+      const ekskulFiltered = state.nilaiEkskulList.filter(e => e.kelas_id === kelasId && String(e.semester) === String(state.selectedSemester) && tahunMatch(e));
 
       container.innerHTML = `
         <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 space-y-4">
@@ -3030,8 +3384,9 @@
             deskripsi: fd.get('deskripsi').trim()
           };
           try {
-            if (IS_PREVIEW) {
+            if (isLocalMode()) {
               state.nilaiEkskulList.push({ id: 'eks-' + Date.now(), ...payload });
+              saveLocalDb();
             } else {
               const { error } = await supabase.from('nilai_ekskul').insert([payload]);
               if (error) throw error;
@@ -3042,7 +3397,7 @@
             renderEkskulPage(container);
             if (window.lucide) window.lucide.createIcons();
           } catch (err) {
-            showToast('Gagal menyimpan nilai ekskul: ' + err.message, 'error');
+            showToast(formatDbError(err, 'Gagal menyimpan nilai ekskul'), 'error');
           }
         };
       };
@@ -3055,8 +3410,9 @@
             'Yakin ingin menghapus data nilai ekstrakurikuler ini?',
             async () => {
               try {
-                if (IS_PREVIEW) {
+                if (isLocalMode()) {
                   state.nilaiEkskulList = state.nilaiEkskulList.filter(e => e.id !== id);
+                  saveLocalDb();
                 } else {
                   sbCheck(await supabase.from('nilai_ekskul').delete().eq('id', id));
                   await syncAllDataFromSupabase();
@@ -3065,7 +3421,7 @@
                 renderEkskulPage(container);
                 if (window.lucide) window.lucide.createIcons();
               } catch (err) {
-                showToast('Gagal menghapus data ekstrakurikuler: ' + err.message, 'error');
+                showToast(formatDbError(err, 'Gagal menghapus data ekstrakurikuler'), 'error');
               }
             }
           );
@@ -3115,7 +3471,7 @@
                 ${siswaKelas.length === 0 ? `
                   <tr><td colspan="7" class="py-8 text-center text-slate-400">Belum ada siswa di kelas ini.</td></tr>
                 ` : siswaKelas.map((s, idx) => {
-                  const dw = state.dataWaliList.find(d => d.siswa_id === s.id && String(d.semester) === String(state.selectedSemester)) || {
+                  const dw = state.dataWaliList.find(d => d.siswa_id === s.id && String(d.semester) === String(state.selectedSemester) && tahunMatch(d)) || {
                     sakit: 0, izin: 0, tanpa_keterangan: 0,
                     catatan_walas: `Ananda ${s.nama_siswa} menunjukkan perkembangan belajar yang baik dan aktif dalam kegiatan kelas.`,
                     status_kenaikan: defaultKenaikan
@@ -3169,15 +3525,15 @@
                 kelas_id: kelasId,
                 semester: String(state.selectedSemester),
                 tahun_ajaran: state.sekolah.tahun_ajaran,
-                sakit: Number(row.querySelector('.w-sakit').value || 0),
-                izin: Number(row.querySelector('.w-izin').value || 0),
-                tanpa_keterangan: Number(row.querySelector('.w-alpa').value || 0),
+                sakit: Math.max(0, Math.round(Number(row.querySelector('.w-sakit').value || 0)) || 0),
+                izin: Math.max(0, Math.round(Number(row.querySelector('.w-izin').value || 0)) || 0),
+                tanpa_keterangan: Math.max(0, Math.round(Number(row.querySelector('.w-alpa').value || 0)) || 0),
                 catatan_walas: row.querySelector('.w-catatan').value.trim(),
                 status_kenaikan: row.querySelector('.w-kenaikan').value.trim()
               };
 
               const exIdx = state.dataWaliList.findIndex(d => d.siswa_id === siswaId && String(d.semester) === String(state.selectedSemester) && tahunMatch(d));
-              if (IS_PREVIEW) {
+              if (isLocalMode()) {
                 if (exIdx >= 0) state.dataWaliList[exIdx] = { ...state.dataWaliList[exIdx], ...payload };
                 else state.dataWaliList.push({ id: 'dw-' + Date.now() + Math.random(), ...payload });
               } else {
@@ -3185,10 +3541,11 @@
                 else sbCheck(await supabase.from('data_wali_kelas').insert([payload]));
               }
             }
-            if (!IS_PREVIEW) await syncAllDataFromSupabase();
+            if (isLocalMode()) saveLocalDb();
+            else await syncAllDataFromSupabase();
             showToast('Data kehadiran dan catatan wali kelas berhasil disimpan!', 'success');
           } catch (err) {
-            showToast('Gagal menyimpan data wali kelas: ' + err.message, 'error');
+            showToast(formatDbError(err, 'Gagal menyimpan data wali kelas'), 'error');
           } finally {
             btnSave.disabled = false;
           }
@@ -3208,7 +3565,7 @@
       // Hitung Jumlah, Rata-Rata & Urutan Juara Kelas (hanya tampil di aplikasi, tidak masuk cetak)
       const siswaStats = siswaKelas.map(s => {
         const nilaiValid = state.mapelList
-          .map(m => state.nilaiRaporList.find(n => n.siswa_id === s.id && n.mapel_id === m.id && String(n.semester) === String(state.selectedSemester)))
+          .map(m => state.nilaiRaporList.find(n => n.siswa_id === s.id && n.mapel_id === m.id && String(n.semester) === String(state.selectedSemester) && tahunMatch(n)))
           .filter(nr => nr && typeof nr.nilai_akhir === 'number');
         const jumlah = nilaiValid.reduce((acc, nr) => acc + Number(nr.nilai_akhir), 0);
         const rata = nilaiValid.length > 0 ? Number((jumlah / nilaiValid.length).toFixed(1)) : 0;
@@ -3369,7 +3726,7 @@
             'NIS': s.nis
           };
           state.mapelList.forEach(m => {
-            const nr = state.nilaiRaporList.find(n => n.siswa_id === s.id && n.mapel_id === m.id && String(n.semester) === String(state.selectedSemester));
+            const nr = state.nilaiRaporList.find(n => n.siswa_id === s.id && n.mapel_id === m.id && String(n.semester) === String(state.selectedSemester) && tahunMatch(n));
             if (nr && typeof nr.nilai_akhir === 'number') {
               sum += nr.nilai_akhir;
               cnt++;
@@ -3378,7 +3735,7 @@
               rowObj[m.kode_mapel] = '-';
             }
           });
-          const dw = state.dataWaliList.find(d => d.siswa_id === s.id && String(d.semester) === String(state.selectedSemester)) || { sakit: 0, izin: 0, tanpa_keterangan: 0 };
+          const dw = state.dataWaliList.find(d => d.siswa_id === s.id && String(d.semester) === String(state.selectedSemester) && tahunMatch(d)) || { sakit: 0, izin: 0, tanpa_keterangan: 0 };
           rowObj['Rata-Rata'] = cnt > 0 ? Number((sum / cnt).toFixed(1)) : '-';
           rowObj['Sakit'] = dw.sakit;
           rowObj['Izin'] = dw.izin;
@@ -3486,15 +3843,15 @@
 
         // DOKUMEN LAPORAN HASIL BELAJAR (NILAI RAPOR SD)
         const p3Records = DIMENSI_P3_LIST.map(dim => {
-          const found = state.nilaiP3List.find(p => p.siswa_id === s.id && p.dimensi === dim.nama && String(p.semester) === String(state.selectedSemester));
+          const found = state.nilaiP3List.find(p => p.siswa_id === s.id && p.dimensi === dim.nama && String(p.semester) === String(state.selectedSemester) && tahunMatch(p));
           return {
             dimensi: dim.nama,
             deskripsi: found?.deskripsi_karakter || `Peserta didik menunjukkan perkembangan karakter ${dim.nama.toLowerCase()} sesuai harapan.`
           };
         });
 
-        const ekskulRecords = state.nilaiEkskulList.filter(e => e.siswa_id === s.id && String(e.semester) === String(state.selectedSemester));
-        const dw = state.dataWaliList.find(d => d.siswa_id === s.id && String(d.semester) === String(state.selectedSemester)) || {
+        const ekskulRecords = state.nilaiEkskulList.filter(e => e.siswa_id === s.id && String(e.semester) === String(state.selectedSemester) && tahunMatch(e));
+        const dw = state.dataWaliList.find(d => d.siswa_id === s.id && String(d.semester) === String(state.selectedSemester) && tahunMatch(d)) || {
           sakit: 0, izin: 0, tanpa_keterangan: 0,
           catatan_walas: `Ananda ${s.nama_siswa} menunjukkan semangat belajar yang baik di kelas.`,
           status_kenaikan: ''
@@ -3525,7 +3882,7 @@
         let sumKeterampilan = 0, cntKeterampilan = 0;
 
         const renderMapelRows = (list) => list.map((m, i) => {
-          const nr = state.nilaiRaporList.find(n => n.siswa_id === s.id && n.mapel_id === m.id && String(n.semester) === String(state.selectedSemester));
+          const nr = state.nilaiRaporList.find(n => n.siswa_id === s.id && n.mapel_id === m.id && String(n.semester) === String(state.selectedSemester) && tahunMatch(n));
           const ketKey = `${s.id}_${m.id}_${state.selectedSemester}`;
           const savedKet = state.nilaiKeterampilanMap?.[ketKey];
           const nPeng = typeof nr?.nilai_pengetahuan === 'number' ? nr.nilai_pengetahuan : (typeof nr?.nilai_akhir === 'number' ? nr.nilai_akhir : null);
@@ -3819,6 +4176,10 @@
               </div>
             </div>
             <div class="flex flex-wrap gap-2">
+              <button type="button" id="btn-pengaturan-db-server" class="bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="database" class="w-4 h-4 text-red-700"></i>
+                <span>Koneksi Database</span>
+              </button>
               <button type="button" id="btn-ganti-password-self" class="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5">
                 <i data-lucide="key" class="w-4 h-4"></i>
                 <span>Ganti Password Akun</span>
@@ -4025,13 +4386,22 @@
         </div>
       `;
 
+      const btnPengaturanDb = document.getElementById('btn-pengaturan-db-server');
+      if (btnPengaturanDb) {
+        btnPengaturanDb.onclick = () => openDbConfigModal(async () => {
+          await syncAllDataFromSupabase();
+          renderMainShell();
+        });
+      }
+
       document.getElementById('form-identitas-sekolah').onsubmit = async (e) => {
         e.preventDefault();
         const fd = new FormData(e.target);
         const payload = Object.fromEntries(fd.entries());
         try {
-          if (IS_PREVIEW) {
+          if (isLocalMode()) {
             state.sekolah = { ...state.sekolah, ...payload };
+            saveLocalDb();
           } else {
             if (state.sekolah.id && state.sekolah.id !== 'sec-1') {
               const { error } = await supabase.from('sekolah_config').update(payload).eq('id', state.sekolah.id);
@@ -4045,7 +4415,7 @@
           showToast('Identitas sekolah berhasil disimpan!', 'success');
           renderMainShell();
         } catch (err) {
-          showToast('Gagal menyimpan identitas sekolah: ' + err.message, 'error');
+          showToast(formatDbError(err, 'Gagal menyimpan identitas sekolah'), 'error');
         }
       };
 
@@ -4096,7 +4466,15 @@
           e.preventDefault();
           const newPass = new FormData(e.target).get('new_pass');
           try {
-            if (!IS_PREVIEW && supabase) {
+            if (isLocalMode()) {
+              if (!isAdmin) {
+                const gIdx = state.guruList.findIndex(g => g.id === state.currentUser.id);
+                if (gIdx >= 0) {
+                  state.guruList[gIdx].password = newPass;
+                  saveLocalDb();
+                }
+              }
+            } else if (supabase) {
               if (isAdmin) {
                 const { error } = await supabase.auth.updateUser({ password: newPass });
                 if (error) throw error;
@@ -4108,7 +4486,7 @@
             closeModal();
             showToast('Password akun berhasil diperbarui!', 'success');
           } catch (err) {
-            showToast('Gagal mengubah password: ' + err.message, 'error');
+            showToast(formatDbError(err, 'Gagal mengubah password'), 'error');
           }
         };
       };
@@ -4154,8 +4532,13 @@
             role: `${jabatan} | ${namaSekolah}`
           };
           try {
-            if (IS_PREVIEW) {
+            if (isLocalMode()) {
+              const qUser = payload.username.toLowerCase();
+              if (state.guruList.some(g => g.username && g.username.trim().toLowerCase() === qUser)) {
+                throw new Error('Akun guru dengan NIP / Username tersebut sudah terdaftar.');
+              }
               state.guruList.push({ id: 'guru-' + Date.now(), ...payload });
+              saveLocalDb();
             } else {
               const { error } = await supabase.from('guru_users').insert([payload]);
               if (error) throw error;
@@ -4166,7 +4549,7 @@
             renderPengaturanPage(container);
             if (window.lucide) window.lucide.createIcons();
           } catch (err) {
-            showToast('Gagal membuat akun guru: ' + err.message, 'error');
+            showToast(formatDbError(err, 'Gagal membuat akun guru'), 'error');
           }
         };
       };
@@ -4204,8 +4587,9 @@
             fase
           };
           try {
-            if (IS_PREVIEW) {
+            if (isLocalMode()) {
               state.kelasList.push({ id: 'kls-' + Date.now(), ...payload });
+              saveLocalDb();
             } else {
               const { error } = await supabase.from('kelas').insert([payload]);
               if (error) throw error;
@@ -4216,7 +4600,7 @@
             renderPengaturanPage(container);
             if (window.lucide) window.lucide.createIcons();
           } catch (err) {
-            showToast('Gagal menambahkan kelas: ' + err.message, 'error');
+            showToast(formatDbError(err, 'Gagal menambahkan kelas'), 'error');
           }
         };
       };
@@ -4230,8 +4614,9 @@
             `Yakin ingin menghapus akun guru "${gObj?.nama_lengkap || 'ini'}"?`,
             async () => {
               try {
-                if (IS_PREVIEW) {
+                if (isLocalMode()) {
                   state.guruList = state.guruList.filter(g => g.id !== id);
+                  saveLocalDb();
                 } else {
                   sbCheck(await supabase.from('guru_users').delete().eq('id', id));
                   await syncAllDataFromSupabase();
@@ -4240,7 +4625,7 @@
                 renderPengaturanPage(container);
                 if (window.lucide) window.lucide.createIcons();
               } catch (err) {
-                showToast('Gagal menghapus akun guru: ' + err.message, 'error');
+                showToast(formatDbError(err, 'Gagal menghapus akun guru'), 'error');
               }
             }
           );
@@ -4256,8 +4641,9 @@
             `Yakin ingin menghapus kelas "${kObj?.nama_kelas || 'ini'}"?`,
             async () => {
               try {
-                if (IS_PREVIEW) {
+                if (isLocalMode()) {
                   state.kelasList = state.kelasList.filter(k => k.id !== id);
+                  saveLocalDb();
                 } else {
                   sbCheck(await supabase.from('kelas').delete().eq('id', id));
                   await syncAllDataFromSupabase();
@@ -4266,7 +4652,7 @@
                 renderPengaturanPage(container);
                 if (window.lucide) window.lucide.createIcons();
               } catch (err) {
-                showToast('Gagal menghapus kelas: ' + err.message, 'error');
+                showToast(formatDbError(err, 'Gagal menghapus kelas'), 'error');
               }
             }
           );
@@ -4289,8 +4675,9 @@
           ];
           btnSeedMapel.disabled = true;
           try {
-            if (IS_PREVIEW) {
-              defaultMapel.forEach((m, i) => state.mapelList.push({ id: 'mpl-' + Date.now() + i, ...m }));
+            if (isLocalMode()) {
+              defaultMapel.forEach((m, i) => state.mapelList.push({ id: 'mpl-' + Date.now() + '-' + i, ...m }));
+              saveLocalDb();
             } else {
               sbCheck(await supabase.from('mapel').insert(defaultMapel));
               await syncAllDataFromSupabase();
@@ -4299,7 +4686,7 @@
             renderPengaturanPage(container);
             if (window.lucide) window.lucide.createIcons();
           } catch (err) {
-            showToast('Gagal menambahkan mapel standar: ' + err.message, 'error');
+            showToast(formatDbError(err, 'Gagal menambahkan mapel standar'), 'error');
             btnSeedMapel.disabled = false;
           }
         };
@@ -4339,8 +4726,9 @@
             urutan: Number(fd.get('urutan') || nextUrutan)
           };
           try {
-            if (IS_PREVIEW) {
+            if (isLocalMode()) {
               state.mapelList.push({ id: 'mpl-' + Date.now(), ...payload });
+              saveLocalDb();
             } else {
               sbCheck(await supabase.from('mapel').insert([payload]));
               await syncAllDataFromSupabase();
@@ -4350,7 +4738,7 @@
             renderPengaturanPage(container);
             if (window.lucide) window.lucide.createIcons();
           } catch (err) {
-            showToast('Gagal menambahkan mapel: ' + err.message, 'error');
+            showToast(formatDbError(err, 'Gagal menambahkan mapel'), 'error');
           }
         };
       };
@@ -4364,8 +4752,9 @@
             `Yakin ingin menghapus mata pelajaran "${mObj?.nama_mapel || 'ini'}"?`,
             async () => {
               try {
-                if (IS_PREVIEW) {
+                if (isLocalMode()) {
                   state.mapelList = state.mapelList.filter(m => m.id !== id);
+                  saveLocalDb();
                 } else {
                   sbCheck(await supabase.from('mapel').delete().eq('id', id));
                   await syncAllDataFromSupabase();
@@ -4374,7 +4763,7 @@
                 renderPengaturanPage(container);
                 if (window.lucide) window.lucide.createIcons();
               } catch (err) {
-                showToast('Gagal menghapus mapel: ' + err.message, 'error');
+                showToast(formatDbError(err, 'Gagal menghapus mapel'), 'error');
               }
             }
           );
@@ -4404,33 +4793,28 @@
     // =========================================================================
     async function bootstrapApp() {
       try {
-        if (!IS_PREVIEW && supabase) {
-          const savedRaw = localStorage.getItem('erapor_sd_session');
-          if (savedRaw) {
-            const saved = JSON.parse(savedRaw);
-            state.selectedSemester = saved.semester || '1';
+        const saved = safeJsonParse('erapor_sd_session', null);
+        if (isLocalMode()) {
+          if (IS_PREVIEW) initPreviewDummyData();
+          else loadLocalDb();
 
+          if (saved) {
+            state.selectedSemester = saved.semester || '1';
             if (saved.roleType === 'admin') {
-              const { data } = await supabase.auth.getSession();
-              if (data?.session?.user) {
-                state.currentUser = {
-                  id: data.session.user.id,
-                  roleType: 'admin',
-                  nama: 'Administrator Sekolah',
-                  nip: '-',
-                  username: data.session.user.email,
-                  jabatan: 'Admin / Operator Dapodik',
-                  wali_kelas_id: ''
-                };
-                await syncAllDataFromSupabase();
-                renderMainShell();
-                return;
-              }
+              state.currentUser = {
+                id: 'admin-local',
+                roleType: 'admin',
+                nama: 'Administrator Sekolah',
+                nip: '-',
+                username: saved.username || 'admin@sekolah.sch.id',
+                jabatan: 'Admin / Operator Dapodik',
+                wali_kelas_id: state.kelasList[0]?.id || ''
+              };
+              renderMainShell();
+              return;
             } else if (saved.roleType === 'guru' && saved.guruId) {
-              const { data: gurus } = await supabase.from('guru_users').select('*').eq('id', saved.guruId).limit(1);
-              if (gurus && gurus.length > 0) {
-                const g = gurus[0];
-                await syncAllDataFromSupabase();
+              const g = state.guruList.find(item => item.id === saved.guruId);
+              if (g) {
                 const parsed = parseGuruRoleAndSchool(g.role, state.sekolah.nama_sekolah);
                 state.sekolah.nama_sekolah = parsed.namaSekolah;
                 state.currentUser = {
@@ -4442,9 +4826,57 @@
                   jabatan: parsed.jabatan,
                   wali_kelas_id: g.wali_kelas_id || ''
                 };
+                if (g.wali_kelas_id && state.kelasList.some(k => k.id === g.wali_kelas_id)) {
+                  state.selectedKelasId = g.wali_kelas_id;
+                }
                 renderMainShell();
                 return;
               }
+            }
+          }
+        } else if (supabase && saved) {
+          state.selectedSemester = saved.semester || '1';
+
+          if (saved.roleType === 'admin') {
+            const { data } = await supabase.auth.getSession();
+            if (data?.session?.user) {
+              state.currentUser = {
+                id: data.session.user.id,
+                roleType: 'admin',
+                nama: 'Administrator Sekolah',
+                nip: '-',
+                username: data.session.user.email,
+                jabatan: 'Admin / Operator Dapodik',
+                wali_kelas_id: ''
+              };
+              const ok = await syncAllDataFromSupabase();
+              if (ok) {
+                renderMainShell();
+                return;
+              }
+              state.currentUser = null;
+            }
+          } else if (saved.roleType === 'guru' && saved.guruId) {
+            const { data: gurus } = await supabase.from('guru_users').select('*').eq('id', saved.guruId).limit(1);
+            if (gurus && gurus.length > 0) {
+              const g = gurus[0];
+              const parsed = parseGuruRoleAndSchool(g.role, state.sekolah.nama_sekolah);
+              state.currentUser = {
+                id: g.id,
+                roleType: 'guru',
+                nama: g.nama_lengkap,
+                nip: g.nip || '-',
+                username: g.username,
+                jabatan: parsed.jabatan,
+                wali_kelas_id: g.wali_kelas_id || ''
+              };
+              const ok = await syncAllDataFromSupabase();
+              if (ok) {
+                if (parsed.namaSekolah) state.sekolah.nama_sekolah = parsed.namaSekolah;
+                renderMainShell();
+                return;
+              }
+              state.currentUser = null;
             }
           }
         }
