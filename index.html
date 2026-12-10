@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+ <!DOCTYPE html>
 <html lang="id"><head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -3641,13 +3641,21 @@
                 </select>
               </div>
               <div class="flex flex-wrap gap-2">
-                <button type="button" id="btn-cetak-semua-pelengkap" class="bg-rose-600 hover:bg-rose-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm">
+                <button type="button" id="btn-cetak-semua-pelengkap" class="bg-rose-600 hover:bg-rose-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
                   <i data-lucide="book" class="w-4 h-4"></i>
-                  <span>Cetak Semua Pelengkap Rapor</span>
+                  <span>Cetak Semua Pelengkap</span>
                 </button>
-                <button type="button" id="btn-cetak-semua-rapor" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm">
+                <button type="button" id="btn-word-semua-pelengkap" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+                  <i data-lucide="file-down" class="w-4 h-4"></i>
+                  <span>Word Pelengkap 1 Kelas</span>
+                </button>
+                <button type="button" id="btn-cetak-semua-rapor" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
                   <i data-lucide="printer" class="w-4 h-4"></i>
-                  <span>Cetak Langsung Rapor 1 Kelas</span>
+                  <span>Cetak Rapor 1 Kelas</span>
+                </button>
+                <button type="button" id="btn-word-semua-rapor" class="bg-blue-700 hover:bg-blue-800 text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+                  <i data-lucide="file-text" class="w-4 h-4"></i>
+                  <span>Download Word Rapor 1 Kelas</span>
                 </button>
               </div>
             </div>
@@ -3685,14 +3693,24 @@
                       <td class="py-2.5 px-3 text-center font-extrabold text-red-700">${st?.count ? st.rata : '-'}</td>
                       <td class="py-2.5 px-3 text-center">${getRankBadge(s.id)}</td>
                       <td class="py-2.5 px-3 text-center">
-                        <button type="button" data-print-pelengkap="${s.id}" class="btn-print-pelengkap bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 px-3 py-1.5 rounded-lg font-bold inline-flex items-center gap-1">
-                          <i data-lucide="file-text" class="w-3.5 h-3.5"></i> Pelengkap Rapor
-                        </button>
+                        <div class="inline-flex items-center justify-center gap-1.5">
+                          <button type="button" data-print-pelengkap="${s.id}" class="btn-print-pelengkap bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 px-2.5 py-1.5 rounded-lg font-bold inline-flex items-center gap-1">
+                            <i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak
+                          </button>
+                          <button type="button" data-word-pelengkap="${s.id}" class="btn-word-pelengkap bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-300 px-2.5 py-1.5 rounded-lg font-bold inline-flex items-center gap-1" title="Download Pelengkap Rapor (.doc)">
+                            <i data-lucide="file-down" class="w-3.5 h-3.5"></i> Word
+                          </button>
+                        </div>
                       </td>
                       <td class="py-2.5 px-3 text-center">
-                        <button type="button" data-print-rapor="${s.id}" class="btn-print-rapor bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 px-3 py-1.5 rounded-lg font-bold inline-flex items-center gap-1">
-                          <i data-lucide="printer" class="w-3.5 h-3.5"></i> Nilai Rapor
-                        </button>
+                        <div class="inline-flex items-center justify-center gap-1.5">
+                          <button type="button" data-print-rapor="${s.id}" class="btn-print-rapor bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 px-2.5 py-1.5 rounded-lg font-bold inline-flex items-center gap-1">
+                            <i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak
+                          </button>
+                          <button type="button" data-word-rapor="${s.id}" class="btn-word-rapor bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-300 px-2.5 py-1.5 rounded-lg font-bold inline-flex items-center gap-1" title="Download Nilai Rapor (.doc)">
+                            <i data-lucide="file-text" class="w-3.5 h-3.5"></i> Word
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   `; }).join('')}
@@ -3761,6 +3779,14 @@
         };
       });
 
+      document.querySelectorAll('.btn-word-pelengkap').forEach(btn => {
+        btn.onclick = () => {
+          syncPrintCfg();
+          const s = siswaKelas.find(item => item.id === btn.getAttribute('data-word-pelengkap'));
+          if (s) exportDocumentsToWord([s], 'pelengkap', `Pelengkap_Rapor_${s.nama_siswa}_${kelasObj?.nama_kelas || 'SD'}`);
+        };
+      });
+
       document.querySelectorAll('.btn-print-rapor').forEach(btn => {
         btn.onclick = () => {
           syncPrintCfg();
@@ -3769,75 +3795,123 @@
         };
       });
 
+      document.querySelectorAll('.btn-word-rapor').forEach(btn => {
+        btn.onclick = () => {
+          syncPrintCfg();
+          const s = siswaKelas.find(item => item.id === btn.getAttribute('data-word-rapor'));
+          if (s) exportDocumentsToWord([s], 'rapor', `Rapor_${s.nama_siswa}_${kelasObj?.nama_kelas || 'SD'}_Smt${state.selectedSemester}`);
+        };
+      });
+
       document.getElementById('btn-cetak-semua-pelengkap').onclick = () => {
         syncPrintCfg();
-        if (siswaKelas.length === 0) return;
+        if (siswaKelas.length === 0) { showToast('Belum ada siswa di kelas ini.', 'error'); return; }
         triggerPrintDocuments(siswaKelas, 'pelengkap');
+      };
+
+      document.getElementById('btn-word-semua-pelengkap').onclick = () => {
+        syncPrintCfg();
+        if (siswaKelas.length === 0) { showToast('Belum ada siswa di kelas ini.', 'error'); return; }
+        exportDocumentsToWord(siswaKelas, 'pelengkap', `Pelengkap_Rapor_1_Kelas_${kelasObj?.nama_kelas || 'SD'}`);
       };
 
       document.getElementById('btn-cetak-semua-rapor').onclick = () => {
         syncPrintCfg();
-        if (siswaKelas.length === 0) return;
+        if (siswaKelas.length === 0) { showToast('Belum ada siswa di kelas ini.', 'error'); return; }
         triggerPrintDocuments(siswaKelas, 'rapor');
+      };
+
+      document.getElementById('btn-word-semua-rapor').onclick = () => {
+        syncPrintCfg();
+        if (siswaKelas.length === 0) { showToast('Belum ada siswa di kelas ini.', 'error'); return; }
+        exportDocumentsToWord(siswaKelas, 'rapor', `Rapor_1_Kelas_${kelasObj?.nama_kelas || 'SD'}_Smt${state.selectedSemester}`);
       };
     }
 
-    function triggerPrintDocuments(studentsArray, docType) {
+    function sanitizeFileName(name) {
+      return String(name || 'Dokumen_Rapor')
+        .trim()
+        .replace(/[\\/:*?"<>|]+/g, '')
+        .replace(/\s+/g, '_')
+        .slice(0, 90);
+    }
+
+    function buildRaporDocumentsHtml(studentsArray, docType, { forWord = false } = {}) {
       const sek = state.sekolah;
       const pc = state.printConfig;
-      const printArea = document.getElementById('print-preview-area');
+      const wordPageBreak = '<br clear="all" style="page-break-before: always; mso-break-type: page-break;" />';
 
-      const pagesHtml = studentsArray.map((s, idx) => {
+      return studentsArray.map((s, idx) => {
         const kls = state.kelasList.find(k => k.id === s.kelas_id);
         const waliGuru = state.guruList.find(g => g.id === kls?.wali_kelas_id) || state.currentUser;
-        const pageBreakClass = idx < studentsArray.length - 1 ? 'page-break' : '';
+        const isLastStudent = idx === studentsArray.length - 1;
+        const pageBreakClass = !isLastStudent ? 'page-break' : '';
+        const wrapStyle = forWord
+          ? "font-family: Arial, Helvetica, sans-serif; color: #000000; font-size: 9.5pt;"
+          : `padding: ${pc.marginAtas}mm ${pc.marginKanan}mm ${pc.marginBawah}mm ${pc.marginKiri}mm;`;
 
         if (docType === 'pelengkap') {
+          const pelengkapStyle = forWord
+            ? "font-family: 'Times New Roman', serif; color: #000000; font-size: 11pt;"
+            : `padding: ${pc.marginAtas}mm ${pc.marginKanan}mm ${pc.marginBawah}mm ${pc.marginKiri}mm; font-family: 'Times New Roman', serif; color: #000; font-size: 11pt;`;
+          const ttdPelengkapHtml = pc.tandaTangan ? (forWord ? `
+            <table style="width: 100%; border-collapse: collapse; margin-top: 28px; font-size: 10.5pt;">
+              <tr>
+                <td style="width: 58%; border: none;"></td>
+                <td style="width: 42%; border: none; text-align: left; vertical-align: top;">
+                  ${esc(sek.kabupaten)}, ${esc(sek.tanggal_rapor)}<br/>Kepala Sekolah,<br/><br/><br/><br/>
+                  <strong><u>${esc(sek.kepala_sekolah)}</u></strong><br/>NIP. ${esc(sek.nip_kepsek)}
+                </td>
+              </tr>
+            </table>
+          ` : `
+            <div style="margin-top: 32px; display: flex; justify-content: flex-end;">
+              <div style="width: 240px; text-align: left;">
+                <p>${esc(sek.kabupaten)}, ${esc(sek.tanggal_rapor)}<br/>Kepala Sekolah,</p>
+                <div style="height: 55px;"></div>
+                <p><strong><u>${esc(sek.kepala_sekolah)}</u></strong><br/>NIP. ${esc(sek.nip_kepsek)}</p>
+              </div>
+            </div>
+          `) : '';
+
           return `
-            <div class="${pageBreakClass}" style="padding: ${pc.marginAtas}mm ${pc.marginKanan}mm ${pc.marginBawah}mm ${pc.marginKiri}mm; font-family: 'Times New Roman', serif; color: #000; font-size: 11pt;">
+            <div class="${forWord ? '' : pageBreakClass}" style="${pelengkapStyle}">
               <!-- COVER RAPOR SD -->
-              <div style="text-align: center; border: 2px solid #000; padding: 36px 24px; margin-bottom: 24px;">
-                <div style="margin: 0 auto 16px auto; width: 72px;">${getTutWuriSVG('w-16 h-16 mx-auto')}</div>
+              <div style="text-align: center; border: 2px solid #000; padding: 30px 24px; margin-bottom: 24px;">
+                ${forWord ? '' : `<div style="margin: 0 auto 16px auto; width: 72px;">${getTutWuriSVG('w-16 h-16 mx-auto')}</div>`}
                 <h1 style="font-size: 18pt; font-weight: bold; margin: 0;">RAPOR</h1>
                 <h2 style="font-size: 15pt; font-weight: bold; margin: 6px 0 24px 0;">SEKOLAH DASAR (SD)</h2>
                 <p style="font-size: 11pt; margin-bottom: 6px;">Nama Peserta Didik:</p>
-                <div style="border: 1.5px solid #000; padding: 10px; font-weight: bold; font-size: 13pt; margin: 0 auto 18px auto; max-width: 360px;">
-                  ${esc(s.nama_siswa)}
-                </div>
+                <table style="width: 72%; margin: 0 auto 18px auto; border-collapse: collapse;">
+                  <tr><td style="border: 1.5px solid #000; padding: 10px; text-align: center; font-weight: bold; font-size: 13pt;">${esc(s.nama_siswa)}</td></tr>
+                </table>
                 <p style="font-size: 11pt; margin-bottom: 6px;">NISN / NIS:</p>
-                <div style="border: 1.5px solid #000; padding: 8px; font-weight: bold; font-size: 12pt; margin: 0 auto 36px auto; max-width: 360px;">
-                  ${esc(s.nisn)} / ${esc(s.nis)}
-                </div>
-                <p style="font-weight: bold; font-size: 12pt; margin-top: 32px;">
+                <table style="width: 72%; margin: 0 auto 30px auto; border-collapse: collapse;">
+                  <tr><td style="border: 1.5px solid #000; padding: 8px; text-align: center; font-weight: bold; font-size: 12pt;">${esc(s.nisn)} / ${esc(s.nis)}</td></tr>
+                </table>
+                <p style="font-weight: bold; font-size: 12pt; margin-top: 28px;">
                   KEMENTERIAN PENDIDIKAN DASAR DAN MENENGAH<br/>REPUBLIK INDONESIA
                 </p>
               </div>
 
               <!-- IDENTITAS SEKOLAH & PESERTA DIDIK -->
-              <h3 style="text-align: center; font-weight: bold; font-size: 13pt; margin: 12px 0;">IDENTITAS SEKOLAH & PESERTA DIDIK</h3>
+              <h3 style="text-align: center; font-weight: bold; font-size: 13pt; margin: 12px 0;">IDENTITAS SEKOLAH &amp; PESERTA DIDIK</h3>
               <table style="width: 100%; border-collapse: collapse; font-size: 10.5pt; line-height: 1.55;">
-                <tr><td style="width: 36%;">Nama Sekolah</td><td style="width: 3%;">:</td><td><strong>${esc(sek.nama_sekolah)}</strong></td></tr>
-                <tr><td>NPSN / NSS</td><td>:</td><td>${esc(sek.npsn)} / ${esc(sek.nss)}</td></tr>
-                <tr><td>Alamat Sekolah</td><td>:</td><td>${esc(sek.alamat)}, ${esc(sek.kelurahan)}, ${esc(sek.kecamatan)}, ${esc(sek.kabupaten)}</td></tr>
-                <tr><td colspan="3" style="padding-top: 10px; border-top: 1px solid #999;"></td></tr>
-                <tr><td>1. Nama Lengkap Peserta Didik</td><td>:</td><td><strong>${esc(s.nama_siswa)}</strong></td></tr>
-                <tr><td>2. Nomor Induk / NISN</td><td>:</td><td>${esc(s.nis)} / ${esc(s.nisn)}</td></tr>
-                <tr><td>3. Tempat, Tanggal Lahir</td><td>:</td><td>${esc(s.tempat_lahir)}, ${esc(s.tanggal_lahir)}</td></tr>
-                <tr><td>4. Jenis Kelamin</td><td>:</td><td>${s.jk === 'L' ? 'Laki-laki' : 'Perempuan'}</td></tr>
-                <tr><td>5. Agama</td><td>:</td><td>${esc(s.agama)}</td></tr>
-                <tr><td>6. Alamat Peserta Didik</td><td>:</td><td>${esc(s.alamat_siswa)}</td></tr>
+                <tr><td style="width: 36%; border: none; padding: 3px 4px;">Nama Sekolah</td><td style="width: 3%; border: none; padding: 3px 4px;">:</td><td style="border: none; padding: 3px 4px;"><strong>${esc(sek.nama_sekolah)}</strong></td></tr>
+                <tr><td style="border: none; padding: 3px 4px;">NPSN / NSS</td><td style="border: none; padding: 3px 4px;">:</td><td style="border: none; padding: 3px 4px;">${esc(sek.npsn)} / ${esc(sek.nss)}</td></tr>
+                <tr><td style="border: none; padding: 3px 4px;">Alamat Sekolah</td><td style="border: none; padding: 3px 4px;">:</td><td style="border: none; padding: 3px 4px;">${esc(sek.alamat)}, ${esc(sek.kelurahan)}, ${esc(sek.kecamatan)}, ${esc(sek.kabupaten)}</td></tr>
+                <tr><td colspan="3" style="padding-top: 10px; border: none; border-bottom: 1px solid #999;"></td></tr>
+                <tr><td style="border: none; padding: 6px 4px 3px 4px;">1. Nama Lengkap Peserta Didik</td><td style="border: none; padding: 6px 4px 3px 4px;">:</td><td style="border: none; padding: 6px 4px 3px 4px;"><strong>${esc(s.nama_siswa)}</strong></td></tr>
+                <tr><td style="border: none; padding: 3px 4px;">2. Nomor Induk / NISN</td><td style="border: none; padding: 3px 4px;">:</td><td style="border: none; padding: 3px 4px;">${esc(s.nis)} / ${esc(s.nisn)}</td></tr>
+                <tr><td style="border: none; padding: 3px 4px;">3. Tempat, Tanggal Lahir</td><td style="border: none; padding: 3px 4px;">:</td><td style="border: none; padding: 3px 4px;">${esc(s.tempat_lahir)}, ${esc(s.tanggal_lahir)}</td></tr>
+                <tr><td style="border: none; padding: 3px 4px;">4. Jenis Kelamin</td><td style="border: none; padding: 3px 4px;">:</td><td style="border: none; padding: 3px 4px;">${s.jk === 'L' ? 'Laki-laki' : 'Perempuan'}</td></tr>
+                <tr><td style="border: none; padding: 3px 4px;">5. Agama</td><td style="border: none; padding: 3px 4px;">:</td><td style="border: none; padding: 3px 4px;">${esc(s.agama)}</td></tr>
+                <tr><td style="border: none; padding: 3px 4px;">6. Alamat Peserta Didik</td><td style="border: none; padding: 3px 4px;">:</td><td style="border: none; padding: 3px 4px;">${esc(s.alamat_siswa)}</td></tr>
               </table>
 
-              ${pc.tandaTangan ? `
-                <div style="margin-top: 32px; display: flex; justify-content: flex-end;">
-                  <div style="width: 240px; text-align: left;">
-                    <p>${esc(sek.kabupaten)}, ${esc(sek.tanggal_rapor)}<br/>Kepala Sekolah,</p>
-                    <div style="height: 55px;"></div>
-                    <p><strong><u>${esc(sek.kepala_sekolah)}</u></strong><br/>NIP. ${esc(sek.nip_kepsek)}</p>
-                  </div>
-                </div>
-              ` : ''}
+              ${ttdPelengkapHtml}
             </div>
+            ${forWord && !isLastStudent ? wordPageBreak : ''}
           `;
         }
 
@@ -3944,9 +4018,75 @@
         const namaWaliCetak = (waliOverride?.nama || '').trim() || waliGuru?.nama_lengkap || waliGuru?.nama || '';
         const nipWaliCetak = (waliOverride?.nip || '').trim() || waliGuru?.nip || '-';
 
+        const absenDanCatatanHtml = forWord ? `
+          <table style="width: 100%; border-collapse: collapse; margin-bottom: 12px; border: none;">
+            <tr>
+              <td style="width: 36%; vertical-align: top; padding: 0 8px 0 0; border: none;">
+                <table class="rapor-table" style="width: 100%; margin-bottom: 0;">
+                  <thead>
+                    <tr><th colspan="2">Ketidakhadiran</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td style="width: 58%;">Sakit</td><td>: &nbsp; ${dw.sakit} &nbsp; hari</td></tr>
+                    <tr><td>Izin</td><td>: &nbsp; ${dw.izin} &nbsp; hari</td></tr>
+                    <tr><td>Tanpa Keterangan</td><td>: &nbsp; ${dw.tanpa_keterangan} &nbsp; hari</td></tr>
+                  </tbody>
+                </table>
+              </td>
+              <td style="width: 64%; vertical-align: top; padding: 0 0 0 6px; border: none;">
+                <table class="rapor-table" style="width: 100%; margin-bottom: 0;">
+                  <thead>
+                    <tr><th>Catatan Wali Kelas</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td style="padding: 8px 10px; line-height: 1.45;">${esc(dw.catatan_walas)}</td></tr>
+                  </tbody>
+                </table>
+              </td>
+            </tr>
+          </table>
+        ` : `
+          <div class="rapor-avoid-break" style="display: flex; gap: 14px; align-items: stretch; margin-bottom: 12px;">
+            <table class="rapor-table" style="width: 36%; margin-bottom: 0;">
+              <thead>
+                <tr>
+                  <th colspan="2">Ketidakhadiran</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td style="width: 58%;">Sakit</td>
+                  <td>: &nbsp; ${dw.sakit} &nbsp; hari</td>
+                </tr>
+                <tr>
+                  <td>Izin</td>
+                  <td>: &nbsp; ${dw.izin} &nbsp; hari</td>
+                </tr>
+                <tr>
+                  <td>Tanpa Keterangan</td>
+                  <td>: &nbsp; ${dw.tanpa_keterangan} &nbsp; hari</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <table class="rapor-table" style="width: 64%; margin-bottom: 0;">
+              <thead>
+                <tr>
+                  <th>Catatan Wali Kelas</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td style="padding: 8px 10px; line-height: 1.45;">${esc(dw.catatan_walas)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        `;
+
         return `
           <!-- HALAMAN 1: KHUSUS NILAI PENGETAHUAN & KETERAMPILAN -->
-          <div class="rapor-doc page-break" style="padding: ${pc.marginAtas}mm ${pc.marginKanan}mm ${pc.marginBawah}mm ${pc.marginKiri}mm;">
+          <div class="rapor-doc ${forWord ? '' : 'page-break'}" style="${wrapStyle}">
             <!-- IDENTITAS PESERTA DIDIK & SEKOLAH -->
             <table class="rapor-info-table">
               <tr>
@@ -4014,9 +4154,10 @@
               </tbody>
             </table>
           </div>
+          ${forWord ? wordPageBreak : ''}
 
           <!-- HALAMAN 2: KOKURIKULER, EKSTRAKURIKULER, KETIDAKHADIRAN, CATATAN & TANDA TANGAN -->
-          <div class="rapor-doc ${pageBreakClass}" style="padding: ${pc.marginAtas}mm ${pc.marginKanan}mm ${pc.marginBawah}mm ${pc.marginKiri}mm;">
+          <div class="rapor-doc ${forWord ? '' : pageBreakClass}" style="${wrapStyle}">
             <!-- KOKURIKULER (PROFIL PELAJAR PANCASILA) -->
             <table class="rapor-table rapor-avoid-break">
               <thead>
@@ -4062,42 +4203,7 @@
             </table>
 
             <!-- KETIDAKHADIRAN & CATATAN WALI KELAS -->
-            <div class="rapor-avoid-break" style="display: flex; gap: 14px; align-items: stretch; margin-bottom: 12px;">
-              <table class="rapor-table" style="width: 36%; margin-bottom: 0;">
-                <thead>
-                  <tr>
-                    <th colspan="2">Ketidakhadiran</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td style="width: 58%;">Sakit</td>
-                    <td>: &nbsp; ${dw.sakit} &nbsp; hari</td>
-                  </tr>
-                  <tr>
-                    <td>Izin</td>
-                    <td>: &nbsp; ${dw.izin} &nbsp; hari</td>
-                  </tr>
-                  <tr>
-                    <td>Tanpa Keterangan</td>
-                    <td>: &nbsp; ${dw.tanpa_keterangan} &nbsp; hari</td>
-                  </tr>
-                </tbody>
-              </table>
-
-              <table class="rapor-table" style="width: 64%; margin-bottom: 0;">
-                <thead>
-                  <tr>
-                    <th>Catatan Wali Kelas</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td style="padding: 8px 10px; line-height: 1.45;">${esc(dw.catatan_walas)}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+            ${absenDanCatatanHtml}
 
             ${state.selectedSemester === '2' ? `
               <div class="rapor-avoid-break" style="border: 1px solid #000; padding: 7px 10px; font-size: 9.5pt; margin-bottom: 12px;">
@@ -4110,18 +4216,18 @@
                 <tr>
                   <td style="width: 33%; border: none; vertical-align: top;">
                     Mengetahui,<br/>Orang Tua / Wali,<br/>
-                    <div style="height: 54px;"></div>
+                    ${forWord ? '<br/><br/><br/>' : '<div style="height: 54px;"></div>'}
                     ( ........................................ )
                   </td>
                   <td style="width: 34%; border: none; vertical-align: top;">
                     Mengetahui,<br/>Kepala Sekolah,<br/>
-                    <div style="height: 54px;"></div>
+                    ${forWord ? '<br/><br/><br/>' : '<div style="height: 54px;"></div>'}
                     <strong><u>${esc(sek.kepala_sekolah)}</u></strong><br/>
                     NIP. ${esc(sek.nip_kepsek)}
                   </td>
                   <td style="width: 33%; border: none; vertical-align: top;">
                     ${esc(sek.kabupaten)}, ${esc(sek.tanggal_rapor)}<br/>Wali Kelas,<br/>
-                    <div style="height: 54px;"></div>
+                    ${forWord ? '<br/><br/><br/>' : '<div style="height: 54px;"></div>'}
                     <strong><u>${esc(namaWaliCetak)}</u></strong><br/>
                     NIP. ${esc(nipWaliCetak)}
                   </td>
@@ -4129,8 +4235,80 @@
               </table>
             ` : ''}
           </div>
+          ${forWord && !isLastStudent ? wordPageBreak : ''}
         `;
       }).join('');
+    }
+
+    function exportDocumentsToWord(studentsArray, docType, baseFileName) {
+      if (!studentsArray || studentsArray.length === 0) {
+        showToast('Tidak ada data siswa untuk diunduh.', 'error');
+        return;
+      }
+      const pc = state.printConfig;
+      const pageSizeCss = pc.ukuran === 'F4' ? '215mm 330mm' : '210mm 297mm';
+      const bodyHtml = buildRaporDocumentsHtml(studentsArray, docType, { forWord: true });
+
+      const wordDocumentHtml = `
+        <html xmlns:o="urn:schemas-microsoft-com:office:office"
+              xmlns:w="urn:schemas-microsoft-com:office:word"
+              xmlns="http://www.w3.org/TR/REC-html40">
+        <head>
+          <meta charset="utf-8" />
+          <title>${esc(baseFileName)}</title>
+          <!--[if gte mso 9]>
+          <xml>
+            <w:WordDocument>
+              <w:View>Print</w:View>
+              <w:Zoom>100</w:Zoom>
+              <w:DoNotOptimizeForBrowser/>
+            </w:WordDocument>
+          </xml>
+          <![endif]-->
+          <style>
+            @page WordSection1 {
+              size: ${pageSizeCss};
+              margin: ${pc.marginAtas}mm ${pc.marginKanan}mm ${pc.marginBawah}mm ${pc.marginKiri}mm;
+              mso-header-margin: 10mm;
+              mso-footer-margin: 10mm;
+              mso-paper-source: 0;
+            }
+            div.WordSection1 { page: WordSection1; }
+            body { font-family: Arial, Helvetica, sans-serif; color: #000000; font-size: 9.5pt; line-height: 1.38; margin: 0; }
+            .rapor-info-table { width: 100%; border-collapse: collapse; font-size: 9.5pt; margin-bottom: 6px; border: none; }
+            .rapor-info-table td { border: none; padding: 2px 4px; vertical-align: top; }
+            .rapor-divider { border: none; border-top: 1.5pt solid #000000; margin: 4px 0 10px 0; }
+            .rapor-title { text-align: center; font-size: 12.5pt; font-weight: bold; margin: 0 0 10px 0; text-transform: uppercase; }
+            .rapor-table { width: 100%; border-collapse: collapse; font-size: 8.5pt; margin-bottom: 10px; }
+            .rapor-table th, .rapor-table td { border: 1pt solid #000000; padding: 4px 6px; vertical-align: top; }
+            .rapor-table thead th { background-color: #F1F5F9; font-weight: bold; text-align: center; vertical-align: middle; }
+            .rapor-group-row td { font-weight: bold; text-align: left; background-color: #FFFFFF; padding: 5px 6px; }
+          </style>
+        </head>
+        <body>
+          <div class="WordSection1">
+            ${bodyHtml}
+          </div>
+        </body>
+        </html>
+      `;
+
+      const blob = new Blob(['\ufeff', wordDocumentHtml], { type: 'application/msword;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${sanitizeFileName(baseFileName)}.doc`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      showToast(`Dokumen Word (${studentsArray.length} siswa) berhasil diunduh!`, 'success');
+    }
+
+    function triggerPrintDocuments(studentsArray, docType) {
+      const pc = state.printConfig;
+      const printArea = document.getElementById('print-preview-area');
+      const pagesHtml = buildRaporDocumentsHtml(studentsArray, docType, { forWord: false });
 
       let pageStyleEl = document.getElementById('dynamic-print-page-style');
       if (!pageStyleEl) {
