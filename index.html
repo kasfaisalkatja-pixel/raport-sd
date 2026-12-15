@@ -3453,6 +3453,42 @@
           showToast('Tidak ada siswa di kelas ini.', 'error');
           return;
         }
+        const getAutoEkskulDeskripsi = (namaEkskulRaw, predikat) => {
+          const nama = String(namaEkskulRaw || '').trim();
+          const low = nama.toLowerCase();
+          const isBtq = low.includes('btq') || low.includes('qur') || low.includes('baca tulis') || low.includes('mengaji') || low.includes('tahfidz');
+          const isPramuka = low.includes('pramuka') || low.includes('siaga') || low.includes('penggalang');
+
+          if (isPramuka) {
+            if (predikat === 'Sangat Baik') {
+              return 'Sangat aktif, disiplin, dan bertanggung jawab dalam latihan Pramuka serta mampu bekerja sama dengan baik bersama teman dalam barung/regu.';
+            }
+            if (predikat === 'Baik') {
+              return 'Mengikuti latihan Pramuka dengan disiplin dan menunjukkan kerja sama yang baik dalam kelompok; perlu lebih konsisten dalam ketepatan waktu dan kelengkapan atribut.';
+            }
+            return 'Cukup mengikuti kegiatan Pramuka, tetapi masih memerlukan bimbingan untuk meningkatkan kedisiplinan, tanggung jawab, dan kerja sama tim.';
+          }
+
+          if (isBtq) {
+            if (predikat === 'Sangat Baik') {
+              return "Sangat aktif dan tertib mengikuti BTQ, mampu membaca Al-Qur'an/Iqra dengan lancar sesuai makhraj dan tajwid dasar, serta menulis huruf hijaiyah dengan rapi.";
+            }
+            if (predikat === 'Baik') {
+              return 'Mengikuti kegiatan BTQ dengan baik, mampu membaca dan menyalin huruf hijaiyah dengan cukup tepat; perlu latihan rutin agar pelafalan panjang-pendek (mad) makin lancar.';
+            }
+            return 'Cukup antusias mengikuti BTQ, namun masih memerlukan pendampingan dalam mengenal sambungan huruf hijaiyah, makhraj, dan kerapian tulisan.';
+          }
+
+          const label = nama || 'ekstrakurikuler';
+          if (predikat === 'Sangat Baik') {
+            return `Sangat aktif, disiplin, dan bertanggung jawab dalam mengikuti kegiatan ${label} serta mampu bekerja sama dengan baik bersama teman.`;
+          }
+          if (predikat === 'Baik') {
+            return `Mengikuti kegiatan ${label} dengan baik dan menunjukkan sikap disiplin serta kerja sama yang baik dalam kelompok.`;
+          }
+          return `Cukup mengikuti kegiatan ${label}, namun masih memerlukan pendampingan untuk meningkatkan kedisiplinan, keaktifan, dan keterampilan.`;
+        };
+
         openModal('Tambah Nilai Ekstrakurikuler SD', `
           <form id="form-add-ekskul" class="space-y-3.5 text-xs">
             <div>
@@ -3461,23 +3497,35 @@
                 ${siswaKelas.map(s => `<option value="${s.id}">${esc(s.nama_siswa)} (${esc(s.nis)})</option>`).join('')}
               </select>
             </div>
-            <div class="grid grid-cols-2 gap-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label class="font-bold text-slate-700 block mb-1">Nama Ekstrakurikuler *</label>
-                <input type="text" name="nama_ekskul" required value="Pramuka Siaga / Penggalang" class="w-full border border-slate-300 rounded-xl px-3 py-2" />
+                <input type="text" id="eks-nama-input" name="nama_ekskul" list="eks-preset-list" required value="Pramuka" class="w-full border border-slate-300 rounded-xl px-3 py-2 font-semibold" />
+                <datalist id="eks-preset-list">
+                  <option value="Pramuka"></option>
+                  <option value="Baca Tulis Al-Qur'an (BTQ)"></option>
+                  <option value="Drumband"></option>
+                  <option value="Seni Tari"></option>
+                  <option value="Pencak Silat"></option>
+                  <option value="UKS / Dokter Kecil"></option>
+                </datalist>
+                <div class="flex flex-wrap gap-1.5 mt-1.5">
+                  <button type="button" data-quick-eks="Pramuka" class="btn-quick-eks px-2 py-0.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-[10px] font-bold">Pramuka</button>
+                  <button type="button" data-quick-eks="Baca Tulis Al-Qur'an (BTQ)" class="btn-quick-eks px-2 py-0.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[10px] font-bold">BTQ</button>
+                </div>
               </div>
               <div>
                 <label class="font-bold text-slate-700 block mb-1">Predikat Nilai *</label>
-                <select name="predikat" class="w-full border border-slate-300 rounded-xl px-3 py-2 font-bold">
+                <select id="eks-predikat-select" name="predikat" class="w-full border border-slate-300 rounded-xl px-3 py-2 font-bold">
                   <option value="Sangat Baik">Sangat Baik</option>
                   <option value="Baik">Baik</option>
-                  <option value="Cukup">Cukup</option>
+                  <option value="Cukup / Perlu Pendampingan">Cukup / Perlu Pendampingan</option>
                 </select>
               </div>
             </div>
             <div>
-              <label class="font-bold text-slate-700 block mb-1">Deskripsi Ketercapaian *</label>
-              <textarea name="deskripsi" rows="3" required placeholder="Contoh: Ananda sangat aktif mengikuti latihan kepramukaan dan menunjukkan sikap disiplin serta kerja sama tim." class="w-full border border-slate-300 rounded-xl p-3"></textarea>
+              <label class="font-bold text-slate-700 block mb-1">Deskripsi Ketercapaian (Terisi Otomatis &amp; Dapat Diedit) *</label>
+              <textarea id="eks-deskripsi-input" name="deskripsi" rows="3" required class="w-full border border-slate-300 rounded-xl p-3 leading-relaxed"></textarea>
             </div>
             <div class="flex justify-end gap-2 pt-2 border-t">
               <button type="button" onclick="document.getElementById('close-modal-btn').click()" class="px-4 py-2 rounded-xl bg-slate-100 font-bold">Batal</button>
@@ -3485,6 +3533,22 @@
             </div>
           </form>
         `, 'max-w-lg');
+
+        const eksNamaEl = document.getElementById('eks-nama-input');
+        const eksPredEl = document.getElementById('eks-predikat-select');
+        const eksDescEl = document.getElementById('eks-deskripsi-input');
+        const syncAutoDesc = () => {
+          eksDescEl.value = getAutoEkskulDeskripsi(eksNamaEl.value, eksPredEl.value);
+        };
+        syncAutoDesc();
+        eksPredEl.onchange = syncAutoDesc;
+        eksNamaEl.oninput = syncAutoDesc;
+        document.querySelectorAll('.btn-quick-eks').forEach(b => {
+          b.onclick = () => {
+            eksNamaEl.value = b.getAttribute('data-quick-eks');
+            syncAutoDesc();
+          };
+        });
 
         document.getElementById('form-add-ekskul').onsubmit = async (e) => {
           e.preventDefault();
