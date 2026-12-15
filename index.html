@@ -2775,6 +2775,30 @@
         if (window.lucide) window.lucide.createIcons();
       };
 
+      // Sinkronisasi otomatis centang TP Optimal <-> TP Perlu Peningkatan per siswa
+      document.querySelectorAll('[data-siswa-nilai-row]').forEach(row => {
+        const optBoxes = Array.from(row.querySelectorAll('.chk-tp-opt'));
+        const penBoxes = Array.from(row.querySelectorAll('.chk-tp-pen'));
+
+        optBoxes.forEach(opt => {
+          opt.onchange = () => {
+            optBoxes.forEach(o => {
+              const pairPen = penBoxes.find(p => p.value === o.value);
+              if (pairPen) pairPen.checked = !o.checked;
+            });
+          };
+        });
+
+        penBoxes.forEach(pen => {
+          pen.onchange = () => {
+            penBoxes.forEach(p => {
+              const pairOpt = optBoxes.find(o => o.value === p.value);
+              if (pairOpt) pairOpt.checked = !p.checked;
+            });
+          };
+        });
+      });
+
       const btnSave = document.getElementById('btn-simpan-nilai-rapor');
       if (btnSave) {
         btnSave.onclick = async () => {
@@ -3687,9 +3711,13 @@
                   <i data-lucide="image" class="w-4 h-4"></i>
                   <span>${state.schoolLogo ? 'Ganti Logo Sampul' : 'Upload Logo Sampul'}</span>
                 </button>
-                <button type="button" id="btn-download-leger" class="bg-red-700 hover:bg-red-800 text-white px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm transition">
+                <button type="button" id="btn-download-leger-smt1" class="bg-red-700 hover:bg-red-800 text-white px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
                   <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
-                  <span>Download Leger Kelas (.xlsx)</span>
+                  <span>Leger Smt 1 (.xlsx)</span>
+                </button>
+                <button type="button" id="btn-download-leger-smt2" class="bg-teal-700 hover:bg-teal-800 text-white px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+                  <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                  <span>Leger Smt 2 (.xlsx)</span>
                 </button>
               </div>
             </div>
@@ -3836,42 +3864,66 @@
         });
       }
 
-      document.getElementById('btn-download-leger').onclick = () => {
-        const rows = siswaKelas.map((s, idx) => {
+      const downloadLegerExcel = (targetSemester) => {
+        const smtStr = String(targetSemester);
+        const sortedMapel = [...state.mapelList].sort((a, b) => (a.urutan || 99) - (b.urutan || 99));
+
+        const computed = siswaKelas.map((s) => {
           let sum = 0, cnt = 0;
+          const mapelScores = {};
+          sortedMapel.forEach((m, mIdx) => {
+            const colKey = (m.kode_mapel || m.nama_mapel || `M${mIdx + 1}`).trim();
+            const nr = state.nilaiRaporList.find(n => n.siswa_id === s.id && n.mapel_id === m.id && String(n.semester) === smtStr && tahunMatch(n));
+            if (nr && typeof nr.nilai_akhir === 'number') {
+              sum += nr.nilai_akhir;
+              cnt++;
+              mapelScores[colKey] = nr.nilai_akhir;
+            } else {
+              mapelScores[colKey] = '-';
+            }
+          });
+          const rata = cnt > 0 ? Number((sum / cnt).toFixed(1)) : 0;
+          return { s, sum, cnt, rata, mapelScores };
+        });
+
+        const rankedOrder = [...computed]
+          .filter(c => c.cnt > 0)
+          .sort((a, b) => b.sum - a.sum || b.rata - a.rata)
+          .map(c => c.s.id);
+
+        const rows = computed.map((item, idx) => {
+          const { s, sum, cnt, rata, mapelScores } = item;
+          const dw = state.dataWaliList.find(d => d.siswa_id === s.id && String(d.semester) === smtStr && tahunMatch(d)) || { sakit: 0, izin: 0, tanpa_keterangan: 0 };
+          const rankIdx = rankedOrder.indexOf(s.id);
           const rowObj = {
             'No': idx + 1,
             'Nama Siswa': s.nama_siswa,
             'NISN': s.nisn,
-            'NIS': s.nis
+            'NIS': s.nis,
+            ...mapelScores,
+            'Jumlah': cnt > 0 ? sum : '-',
+            'Rata-Rata': cnt > 0 ? rata : '-',
+            'Peringkat': rankIdx >= 0 ? rankIdx + 1 : '-',
+            'Sakit': dw.sakit,
+            'Izin': dw.izin,
+            'Alpa': dw.tanpa_keterangan
           };
-          state.mapelList.forEach(m => {
-            const nr = state.nilaiRaporList.find(n => n.siswa_id === s.id && n.mapel_id === m.id && String(n.semester) === String(state.selectedSemester) && tahunMatch(n));
-            if (nr && typeof nr.nilai_akhir === 'number') {
-              sum += nr.nilai_akhir;
-              cnt++;
-              rowObj[m.kode_mapel] = nr.nilai_akhir;
-            } else {
-              rowObj[m.kode_mapel] = '-';
-            }
-          });
-          const dw = state.dataWaliList.find(d => d.siswa_id === s.id && String(d.semester) === String(state.selectedSemester) && tahunMatch(d)) || { sakit: 0, izin: 0, tanpa_keterangan: 0 };
-          rowObj['Rata-Rata'] = cnt > 0 ? Number((sum / cnt).toFixed(1)) : '-';
-          rowObj['Sakit'] = dw.sakit;
-          rowObj['Izin'] = dw.izin;
-          rowObj['Alpa'] = dw.tanpa_keterangan;
           return rowObj;
         });
 
-        const colWidths = [6, 30, 15, 13, ...state.mapelList.map(() => 9), 12, 8, 8, 8];
+        const colWidths = [6, 30, 15, 13, ...sortedMapel.map(() => 9), 10, 11, 11, 8, 8, 8];
+        const taClean = String(state.sekolah?.tahun_ajaran || '').replace(/[\\/]+/g, '-');
         exportStyledExcel(
           rows.length > 0 ? rows : [{ 'No': 1, 'Nama Siswa': 'Belum ada data siswa' }],
-          `LEGER_RAPOR_${kelasObj?.nama_kelas || 'SD'}_Smt${state.selectedSemester}.xlsx`,
-          'Leger Nilai Rapor',
+          `LEGER_RAPOR_${kelasObj?.nama_kelas || 'SD'}_Smt${smtStr}${taClean ? '_' + taClean : ''}.xlsx`,
+          `Leger Semester ${smtStr}`,
           colWidths
         );
-        showToast('Leger nilai rapor Excel (.xlsx) yang rapi berhasil diunduh!', 'success');
+        showToast(`Leger Rapor Semester ${smtStr} (.xlsx) dengan Jumlah & Rata-Rata berhasil diunduh!`, 'success');
       };
+
+      document.getElementById('btn-download-leger-smt1').onclick = () => downloadLegerExcel('1');
+      document.getElementById('btn-download-leger-smt2').onclick = () => downloadLegerExcel('2');
 
       document.querySelectorAll('.btn-print-pelengkap').forEach(btn => {
         btn.onclick = () => {
