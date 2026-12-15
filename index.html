@@ -3996,7 +3996,8 @@
     function buildRaporDocumentsHtml(studentsArray, docType, { forWord = false } = {}) {
       const sek = state.sekolah;
       const pc = state.printConfig;
-      const wordPageBreak = '<br clear="all" style="page-break-before:always" />';
+      // Format pemisah halaman native Microsoft Word (Ctrl+Enter HTML)
+      const wordPageBreak = '<p class="MsoNormal" style="margin:0;padding:0;line-height:1pt;font-size:1pt;"><span style="font-size:1pt;"><br clear="all" style="page-break-before:always;mso-special-character:line-break" /></span></p>';
 
       return studentsArray.map((s, idx) => {
         const kls = state.kelasList.find(k => k.id === s.kelas_id);
@@ -4013,11 +4014,9 @@
 
         const coverHeightMm = Math.max(205, (pc.ukuran === 'F4' ? 330 : 297) - (pc.marginAtas || 12) - (pc.marginBawah || 15) - 38);
 
-        const buildSampulHtml = (withBreakAfter) => `
-          <!-- HALAMAN 1: SAMPUL RAPOR SD FULL 1 LEMBAR (BINGKAI GANDA RESMI, TANPA TTD KEPALA SEKOLAH) -->
-          ${forWord && idx > 0 ? wordPageBreak : ''}
-          <div class="${!forWord && withBreakAfter ? 'page-break' : ''}" style="${pelengkapStyle}">
-            <table width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; border-collapse: collapse;">
+        const buildSampulHtml = (withBreakAfter) => {
+          const sampulTable = `
+            <table width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; border-collapse: collapse; font-family: 'Times New Roman', serif;">
               <tr>
                 <td style="border: 2.5pt solid #000000; padding: 3.5pt;">
                   <table width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; border-collapse: collapse;">
@@ -4055,8 +4054,12 @@
                 </td>
               </tr>
             </table>
-          </div>
-        `;
+          `;
+          if (forWord) {
+            return `${idx > 0 ? wordPageBreak : ''}${sampulTable}`;
+          }
+          return `<div class="${withBreakAfter ? 'page-break' : ''}" style="${pelengkapStyle}">${sampulTable}</div>`;
+        };
 
         if (docType === 'pelengkap') {
           return buildSampulHtml(!isLastStudent);
@@ -4183,13 +4186,7 @@
           </table>
         `;
 
-        return `
-          <!-- HALAMAN 1: SAMPUL FULL 1 LEMBAR -->
-          ${buildSampulHtml(true)}
-          ${forWord ? wordPageBreak : ''}
-
-          <!-- HALAMAN 2: NILAI AKHIR & CAPAIAN KOMPETENSI (TERPISAH DI LEMBAR SENDIRI) -->
-          <div class="rapor-doc ${forWord ? '' : 'page-break'}" style="${wrapStyle}">
+        const nilaiSectionHtml = `
             <!-- IDENTITAS PESERTA DIDIK & SEKOLAH -->
             <table class="rapor-info-table" width="100%" border="0" cellspacing="0" cellpadding="0">
               <tr>
@@ -4214,7 +4211,7 @@
             <h2 class="rapor-title">LAPORAN HASIL BELAJAR</h2>
 
             <!-- TABEL NILAI AKHIR & CAPAIAN KOMPETENSI -->
-            <table class="rapor-table" style="font-size: 8.5pt;">
+            <table class="rapor-table" ${forWord ? 'border="1"' : ''} width="100%" cellspacing="0" cellpadding="0" style="font-size: 8.5pt;">
               <thead>
                 <tr>
                   <th style="width: 5%;">No</th>
@@ -4245,13 +4242,11 @@
                 </tr>
               </tbody>
             </table>
-          </div>
+        `;
 
-          <!-- HALAMAN 3: KOKURIKULER, EKSTRAKURIKULER, KEHADIRAN, CATATAN & TTD (TERPISAH 1 LEMBAR SENDIRI) -->
-          ${forWord ? wordPageBreak : ''}
-          <div class="rapor-doc ${forWord ? '' : pageBreakClass}" style="${wrapStyle}">
+        const penutupSectionHtml = `
             <!-- KOKURIKULER (PROFIL PELAJAR PANCASILA) DALAM KOTAK -->
-            <table class="${forWord ? 'rapor-table' : 'rapor-table rapor-avoid-break'}" width="100%" cellspacing="0" cellpadding="0">
+            <table class="${forWord ? 'rapor-table' : 'rapor-table rapor-avoid-break'}" ${forWord ? 'border="1"' : ''} width="100%" cellspacing="0" cellpadding="0">
               <thead>
                 <tr>
                   <th style="text-align: left; padding: 5px 8px;${forWord ? ' border: 1pt solid #000000; background-color: #F1F5F9;' : ''}">Kokurikuler (Profil Pelajar Pancasila)</th>
@@ -4267,7 +4262,7 @@
             </table>
 
             <!-- EKSTRAKURIKULER -->
-            <table class="${forWord ? 'rapor-table' : 'rapor-table rapor-avoid-break'}" width="100%" cellspacing="0" cellpadding="0" style="font-size: 8pt;">
+            <table class="${forWord ? 'rapor-table' : 'rapor-table rapor-avoid-break'}" ${forWord ? 'border="1"' : ''} width="100%" cellspacing="0" cellpadding="0" style="font-size: 8pt;">
               <thead>
                 <tr>
                   <th style="width: 6%;">No</th>
@@ -4331,7 +4326,16 @@
                 </tr>
               </table>
             ` : ''}
-          </div>
+        `;
+
+        if (forWord) {
+          return `${buildSampulHtml(true)}${wordPageBreak}${nilaiSectionHtml}${wordPageBreak}${penutupSectionHtml}`;
+        }
+
+        return `
+          ${buildSampulHtml(true)}
+          <div class="rapor-doc page-break" style="${wrapStyle}">${nilaiSectionHtml}</div>
+          <div class="rapor-doc ${pageBreakClass}" style="${wrapStyle}">${penutupSectionHtml}</div>
         `;
       }).join('');
     }
@@ -4400,7 +4404,7 @@
       a.click();
       document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(url), 2000);
-      showToast(`Dokumen Word (${studentsArray.length} siswa) berhasil diunduh!`, 'success');
+      showToast(`Dokumen Word (${studentsArray.length} siswa • v20) berhasil diunduh!`, 'success');
     }
 
     function triggerPrintDocuments(studentsArray, docType) {
