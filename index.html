@@ -3996,7 +3996,7 @@
     function buildRaporDocumentsHtml(studentsArray, docType, { forWord = false } = {}) {
       const sek = state.sekolah;
       const pc = state.printConfig;
-      const wordPageBreak = '<p style="page-break-before: always; margin: 0; padding: 0; font-size: 1pt; line-height: 1pt;">&nbsp;</p>';
+      const wordPageBreak = '<br clear="all" style="page-break-before:always" />';
 
       return studentsArray.map((s, idx) => {
         const kls = state.kelasList.find(k => k.id === s.kelas_id);
@@ -4015,8 +4015,9 @@
 
         const buildSampulHtml = (withBreakAfter) => `
           <!-- HALAMAN 1: SAMPUL RAPOR SD FULL 1 LEMBAR (BINGKAI GANDA RESMI, TANPA TTD KEPALA SEKOLAH) -->
+          ${forWord && idx > 0 ? wordPageBreak : ''}
           <div class="${!forWord && withBreakAfter ? 'page-break' : ''}" style="${pelengkapStyle}">
-            <table width="100%" border="0" cellspacing="0" cellpadding="0" style="${forWord && idx > 0 ? 'page-break-before: always; ' : ''}width: 100%; border-collapse: collapse;">
+            <table width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; border-collapse: collapse;">
               <tr>
                 <td style="border: 2.5pt solid #000000; padding: 3.5pt;">
                   <table width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; border-collapse: collapse;">
@@ -4185,11 +4186,12 @@
         return `
           <!-- HALAMAN 1: SAMPUL FULL 1 LEMBAR -->
           ${buildSampulHtml(true)}
+          ${forWord ? wordPageBreak : ''}
 
           <!-- HALAMAN 2: NILAI AKHIR & CAPAIAN KOMPETENSI (TERPISAH DI LEMBAR SENDIRI) -->
           <div class="rapor-doc ${forWord ? '' : 'page-break'}" style="${wrapStyle}">
             <!-- IDENTITAS PESERTA DIDIK & SEKOLAH -->
-            <table class="rapor-info-table" width="100%" border="0" cellspacing="0" cellpadding="0" style="${forWord ? 'page-break-before: always;' : ''}">
+            <table class="rapor-info-table" width="100%" border="0" cellspacing="0" cellpadding="0">
               <tr>
                 <td style="width: 17%;">Nama Murid</td><td style="width: 2%;">:</td><td style="width: 39%;"><strong>${esc(s.nama_siswa)}</strong></td>
                 <td style="width: 17%;">Kelas</td><td style="width: 2%;">:</td><td>${esc(kls?.nama_kelas || '-')}</td>
@@ -4246,25 +4248,26 @@
           </div>
 
           <!-- HALAMAN 3: KOKURIKULER, EKSTRAKURIKULER, KEHADIRAN, CATATAN & TTD (TERPISAH 1 LEMBAR SENDIRI) -->
+          ${forWord ? wordPageBreak : ''}
           <div class="rapor-doc ${forWord ? '' : pageBreakClass}" style="${wrapStyle}">
             <!-- KOKURIKULER (PROFIL PELAJAR PANCASILA) DALAM KOTAK -->
-            <table class="rapor-table rapor-avoid-break" width="100%" cellspacing="0" cellpadding="0" style="${forWord ? 'page-break-before: always;' : ''}">
+            <table class="${forWord ? 'rapor-table' : 'rapor-table rapor-avoid-break'}" width="100%" cellspacing="0" cellpadding="0">
               <thead>
                 <tr>
-                  <th style="text-align: left; padding: 5px 8px;">Kokurikuler (Profil Pelajar Pancasila)</th>
+                  <th style="text-align: left; padding: 5px 8px;${forWord ? ' border: 1pt solid #000000; background-color: #F1F5F9;' : ''}">Kokurikuler (Profil Pelajar Pancasila)</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <td style="padding: 7px 9px; font-size: ${p3FontSize}; line-height: ${p3LineHeight}; text-align: justify;">
-                    ${p3Records.map(p => `<strong>${esc(p.dimensi)}:</strong> ${esc(p.deskripsi)}`).join('<br/>')}
+                  <td style="padding: 7px 9px; font-size: ${p3FontSize}; line-height: ${p3LineHeight}; text-align: justify;${forWord ? ' border: 1pt solid #000000;' : ''}">
+                    ${p3Records.map(p => `<p style="margin: 0 0 3pt 0; text-align: justify;"><strong>${esc(p.dimensi)}:</strong> ${esc(p.deskripsi)}</p>`).join('')}
                   </td>
                 </tr>
               </tbody>
             </table>
 
             <!-- EKSTRAKURIKULER -->
-            <table class="rapor-table rapor-avoid-break" width="100%" cellspacing="0" cellpadding="0" style="font-size: 8pt;">
+            <table class="${forWord ? 'rapor-table' : 'rapor-table rapor-avoid-break'}" width="100%" cellspacing="0" cellpadding="0" style="font-size: 8pt;">
               <thead>
                 <tr>
                   <th style="width: 6%;">No</th>
