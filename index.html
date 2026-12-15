@@ -169,14 +169,21 @@
     }
     .rapor-table {
       width: 100%;
-      border-collapse: collapse !important;
-      border: 1px solid #000000 !important;
+      border-collapse: separate !important;
+      border-spacing: 0 !important;
+      border-top: 1px solid #000000 !important;
+      border-left: 1px solid #000000 !important;
+      border-right: none !important;
+      border-bottom: none !important;
       font-size: 9pt;
       margin-bottom: 10px;
     }
     .rapor-table th,
     .rapor-table td {
-      border: 1px solid #000000 !important;
+      border-top: none !important;
+      border-left: none !important;
+      border-right: 1px solid #000000 !important;
+      border-bottom: 1px solid #000000 !important;
       padding: 5px 7px;
       vertical-align: top;
     }
@@ -199,18 +206,6 @@
     .rapor-avoid-break {
       break-inside: avoid;
       page-break-inside: avoid;
-    }
-    .print-master-table {
-      width: 100%;
-      border-collapse: collapse;
-      border: none !important;
-    }
-    .print-master-table > thead { display: table-header-group; }
-    .print-master-table > tfoot { display: table-footer-group; }
-    .print-master-table > thead td,
-    .print-master-table > tfoot td,
-    .print-master-table > tbody > tr > td {
-      border: none !important;
     }
 
     /* Print Styles untuk Cetak Rapor Resmi & Pelengkap Rapor */
@@ -4392,12 +4387,10 @@
         document.head.appendChild(pageStyleEl);
       }
       const pageSizeCss = pc.ukuran === 'F4' ? '215mm 330mm' : '210mm 297mm';
-      // margin: 0 pada @page menghilangkan header/footer bawaan browser (judul "e-Rapor SD" & URL "https://...")
-      // sedangkan margin sebenarnya diterapkan konsisten di setiap halaman via tabel master (thead/tfoot/td)
       pageStyleEl.textContent = `
         @page {
           size: ${pageSizeCss};
-          margin: 0;
+          margin: ${pc.marginAtas}mm ${pc.marginKanan}mm ${pc.marginBawah}mm ${pc.marginKiri}mm;
           @top-left { content: none; }
           @top-center { content: none; }
           @top-right { content: none; }
@@ -4407,23 +4400,7 @@
         }
       `;
 
-      printArea.innerHTML = `
-        <table class="print-master-table">
-          <thead>
-            <tr><td style="height: ${pc.marginAtas}mm; padding: 0;">&nbsp;</td></tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td style="padding: 0 ${pc.marginKanan}mm 0 ${pc.marginKiri}mm; vertical-align: top;">
-                ${pagesHtml}
-              </td>
-            </tr>
-          </tbody>
-          <tfoot>
-            <tr><td style="height: ${pc.marginBawah}mm; padding: 0;">&nbsp;</td></tr>
-          </tfoot>
-        </table>
-      `;
+      printArea.innerHTML = pagesHtml;
       printArea.classList.remove('hidden');
 
       const originalTitle = document.title;

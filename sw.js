@@ -1,4 +1,4 @@
-const CACHE_NAME = 'erapor-sd-cache-v9';
+const CACHE_NAME = 'erapor-sd-cache-v10';
 const PRECACHE_URLS = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', (event) => {
