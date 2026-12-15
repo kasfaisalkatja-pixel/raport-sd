@@ -217,6 +217,8 @@
       body, html {
         background: #ffffff !important;
         overflow: visible !important;
+        overflow-x: visible !important;
+        overflow-y: visible !important;
         height: auto !important;
       }
       #erapor-app-root, #erapor-modal-overlay, #erapor-toast, .no-print {
@@ -396,6 +398,7 @@
       },
 
       waliKelasOverride: safeJsonParse('erapor_sd_wali_override', {}),
+      schoolLogo: localStorage.getItem('erapor_sd_school_logo') || '',
 
       kelasList: [],
       guruList: [],
@@ -768,6 +771,106 @@
     // =========================================================================
     // HALAMAN LOGIN & PENDAFTARAN GURU / WALI KELAS (HYBRID AUTH)
     // =========================================================================
+    function getSchoolLogoHtml(forWord = false) {
+      if (state.schoolLogo) {
+        return `<img src="${state.schoolLogo}" alt="Logo Sekolah" width="90" height="90" style="width: 90px; height: 90px; object-fit: contain; display: block; margin: 0 auto 12px auto;" />`;
+      }
+      return forWord ? '' : `<div style="margin: 0 auto 14px auto; width: 72px;">${getTutWuriSVG('w-16 h-16 mx-auto')}</div>`;
+    }
+
+    function openUploadLogoModal(onUpdated) {
+      openModal('Upload Logo Sekolah (Untuk Sampul Rapor)', `
+        <div class="space-y-4 text-xs">
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col items-center text-center gap-3">
+            <div id="logo-preview-box" class="w-28 h-28 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-center p-2 overflow-hidden">
+              ${state.schoolLogo
+                ? `<img src="${state.schoolLogo}" alt="Logo Sekolah" class="max-w-full max-h-full object-contain" />`
+                : getTutWuriSVG('w-16 h-16')}
+            </div>
+            <p class="text-[11px] text-slate-500">
+              ${state.schoolLogo ? 'Logo sekolah aktif dan akan tampil di sampul Cetak Rapor &amp; Word.' : 'Belum ada logo khusus (saat ini menggunakan logo bawaan).'}
+            </p>
+          </div>
+
+          <div>
+            <label class="font-bold text-slate-700 block mb-1.5">Pilih Gambar Logo Sekolah (PNG / JPG / WEBP) *</label>
+            <input type="file" id="input-upload-logo-sekolah" accept="image/png,image/jpeg,image/webp" class="block w-full text-xs text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-red-50 file:text-red-700 hover:file:bg-red-100 border border-slate-300 rounded-xl p-1.5" />
+            <p class="text-[11px] text-slate-400 mt-1">Disarankan format PNG transparan berbentuk persegi agar tampil rapi di sampul rapor &amp; dokumen Word.</p>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200">
+            <button type="button" id="btn-hapus-logo-sekolah" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold ${state.schoolLogo ? '' : 'hidden'}">
+              Hapus Logo
+            </button>
+            <div class="flex items-center gap-2 ml-auto">
+              <button type="button" onclick="document.getElementById('close-modal-btn').click()" class="px-4 py-2 rounded-xl bg-slate-100 font-bold text-slate-600">Tutup</button>
+              <button type="button" id="btn-simpan-logo-sekolah" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm">Simpan Logo</button>
+            </div>
+          </div>
+        </div>
+      `, 'max-w-md');
+
+      let pendingLogoDataUrl = null;
+      const fileInp = document.getElementById('input-upload-logo-sekolah');
+      const previewBox = document.getElementById('logo-preview-box');
+
+      fileInp.onchange = () => {
+        const file = fileInp.files && fileInp.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 320;
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+              else { w = Math.round((w * maxDim) / h); h = maxDim; }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            pendingLogoDataUrl = canvas.toDataURL('image/png');
+            previewBox.innerHTML = `<img src="${pendingLogoDataUrl}" alt="Preview Logo" class="max-w-full max-h-full object-contain" />`;
+          };
+          img.onerror = () => showToast('File gambar tidak valid.', 'error');
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      };
+
+      document.getElementById('btn-simpan-logo-sekolah').onclick = () => {
+        if (!pendingLogoDataUrl) {
+          showToast('Silakan pilih file gambar logo terlebih dahulu.', 'error');
+          return;
+        }
+        try {
+          localStorage.setItem('erapor_sd_school_logo', pendingLogoDataUrl);
+          state.schoolLogo = pendingLogoDataUrl;
+          closeModal();
+          showToast('Logo sekolah berhasil disimpan dan akan tampil di sampul rapor!', 'success');
+          if (typeof onUpdated === 'function') onUpdated();
+        } catch (err) {
+          showToast('Gagal menyimpan logo (ukuran gambar terlalu besar).', 'error');
+        }
+      };
+
+      const btnHapus = document.getElementById('btn-hapus-logo-sekolah');
+      if (btnHapus) {
+        btnHapus.onclick = () => {
+          localStorage.removeItem('erapor_sd_school_logo');
+          state.schoolLogo = '';
+          closeModal();
+          showToast('Logo sekolah dihapus (kembali ke logo bawaan).', 'info');
+          if (typeof onUpdated === 'function') onUpdated();
+        };
+      }
+    }
+
     function openDbConfigModal(onSaved) {
       const curMode = isLocalMode() ? 'local' : 'cloud';
       openModal('Pengaturan Koneksi Database', `
@@ -3579,10 +3682,16 @@
                 <h2 class="text-lg font-extrabold text-slate-800">Cetak Leger, Pelengkap Rapor & Nilai Rapor SD</h2>
                 <p class="text-xs text-slate-500">Atur ukuran kertas, margin cetakan (mm), dan opsi tanda tangan sebelum mencetak.</p>
               </div>
-              <button type="button" id="btn-download-leger" class="bg-red-700 hover:bg-red-800 text-white px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm transition">
-                <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
-                <span>Download Leger Kelas (.xlsx)</span>
-              </button>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="btn-upload-logo-cetak" class="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+                  <i data-lucide="image" class="w-4 h-4"></i>
+                  <span>${state.schoolLogo ? 'Ganti Logo Sampul' : 'Upload Logo Sampul'}</span>
+                </button>
+                <button type="button" id="btn-download-leger" class="bg-red-700 hover:bg-red-800 text-white px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm transition">
+                  <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                  <span>Download Leger Kelas (.xlsx)</span>
+                </button>
+              </div>
             </div>
 
             <div class="grid grid-cols-2 sm:grid-cols-6 gap-2.5 text-xs bg-slate-50 p-3.5 rounded-2xl border border-slate-200 mb-4">
@@ -3659,8 +3768,8 @@
                     <th class="py-3 px-3 font-bold text-center">Jumlah</th>
                     <th class="py-3 px-3 font-bold text-center">Rata-Rata</th>
                     <th class="py-3 px-3 font-bold text-center">Juara Kelas</th>
-                    <th class="py-3 px-3 font-bold text-center">Dokumen Pelengkap</th>
-                    <th class="py-3 px-3 font-bold text-center">Dokumen Nilai Rapor</th>
+                    <th class="py-3 px-3 font-bold text-center">Sampul &amp; Identitas</th>
+                    <th class="py-3 px-3 font-bold text-center">Rapor Lengkap</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -3718,6 +3827,14 @@
       };
 
       document.getElementById('cetak-kelas-sel').onchange = (e) => { state.selectedKelasId = e.target.value; renderCetakRaporPage(container); if (window.lucide) window.lucide.createIcons(); };
+
+      const btnLogoCetak = document.getElementById('btn-upload-logo-cetak');
+      if (btnLogoCetak) {
+        btnLogoCetak.onclick = () => openUploadLogoModal(() => {
+          renderCetakRaporPage(container);
+          if (window.lucide) window.lucide.createIcons();
+        });
+      }
 
       document.getElementById('btn-download-leger').onclick = () => {
         const rows = siswaKelas.map((s, idx) => {
@@ -3835,69 +3952,50 @@
           ? "font-family: Arial, Helvetica, sans-serif; color: #000000; font-size: 9.5pt;"
           : `padding: ${pc.marginAtas}mm ${pc.marginKanan}mm ${pc.marginBawah}mm ${pc.marginKiri}mm;`;
 
-        if (docType === 'pelengkap') {
-          const pelengkapStyle = forWord
-            ? "font-family: 'Times New Roman', serif; color: #000000; font-size: 11pt;"
-            : `padding: ${pc.marginAtas}mm ${pc.marginKanan}mm ${pc.marginBawah}mm ${pc.marginKiri}mm; font-family: 'Times New Roman', serif; color: #000; font-size: 11pt;`;
-          const ttdPelengkapHtml = pc.tandaTangan ? (forWord ? `
-            <table style="width: 100%; border-collapse: collapse; margin-top: 28px; font-size: 10.5pt;">
-              <tr>
-                <td style="width: 58%; border: none;"></td>
-                <td style="width: 42%; border: none; text-align: left; vertical-align: top;">
-                  ${esc(sek.kabupaten)}, ${esc(sek.tanggal_rapor)}<br/>Kepala Sekolah,<br/><br/><br/><br/>
-                  <strong><u>${esc(sek.kepala_sekolah)}</u></strong><br/>NIP. ${esc(sek.nip_kepsek)}
-                </td>
-              </tr>
-            </table>
-          ` : `
-            <div style="margin-top: 32px; display: flex; justify-content: flex-end;">
-              <div style="width: 240px; text-align: left;">
-                <p>${esc(sek.kabupaten)}, ${esc(sek.tanggal_rapor)}<br/>Kepala Sekolah,</p>
-                <div style="height: 55px;"></div>
-                <p><strong><u>${esc(sek.kepala_sekolah)}</u></strong><br/>NIP. ${esc(sek.nip_kepsek)}</p>
-              </div>
-            </div>
-          `) : '';
+        const pelengkapStyle = forWord
+          ? "font-family: 'Times New Roman', serif; color: #000000; font-size: 11pt;"
+          : `padding: ${pc.marginAtas}mm ${pc.marginKanan}mm ${pc.marginBawah}mm ${pc.marginKiri}mm; font-family: 'Times New Roman', serif; color: #000; font-size: 11pt;`;
 
-          return `
-            <div class="${forWord ? '' : pageBreakClass}" style="${pelengkapStyle}">
-              <!-- COVER RAPOR SD -->
-              <div style="text-align: center; border: 2px solid #000; padding: 30px 24px; margin-bottom: 24px;">
-                ${forWord ? '' : `<div style="margin: 0 auto 16px auto; width: 72px;">${getTutWuriSVG('w-16 h-16 mx-auto')}</div>`}
-                <h1 style="font-size: 18pt; font-weight: bold; margin: 0;">RAPOR</h1>
-                <h2 style="font-size: 15pt; font-weight: bold; margin: 6px 0 24px 0;">SEKOLAH DASAR (SD)</h2>
-                <p style="font-size: 11pt; margin-bottom: 6px;">Nama Peserta Didik:</p>
-                <table style="width: 72%; margin: 0 auto 18px auto; border-collapse: collapse;">
-                  <tr><td style="border: 1.5px solid #000; padding: 10px; text-align: center; font-weight: bold; font-size: 13pt;">${esc(s.nama_siswa)}</td></tr>
-                </table>
-                <p style="font-size: 11pt; margin-bottom: 6px;">NISN / NIS:</p>
-                <table style="width: 72%; margin: 0 auto 30px auto; border-collapse: collapse;">
-                  <tr><td style="border: 1.5px solid #000; padding: 8px; text-align: center; font-weight: bold; font-size: 12pt;">${esc(s.nisn)} / ${esc(s.nis)}</td></tr>
-                </table>
-                <p style="font-weight: bold; font-size: 12pt; margin-top: 28px;">
-                  KEMENTERIAN PENDIDIKAN DASAR DAN MENENGAH<br/>REPUBLIK INDONESIA
-                </p>
-              </div>
-
-              <!-- IDENTITAS SEKOLAH & PESERTA DIDIK -->
-              <h3 style="text-align: center; font-weight: bold; font-size: 13pt; margin: 12px 0;">IDENTITAS SEKOLAH &amp; PESERTA DIDIK</h3>
-              <table style="width: 100%; border-collapse: collapse; font-size: 10.5pt; line-height: 1.55;">
-                <tr><td style="width: 36%; border: none; padding: 3px 4px;">Nama Sekolah</td><td style="width: 3%; border: none; padding: 3px 4px;">:</td><td style="border: none; padding: 3px 4px;"><strong>${esc(sek.nama_sekolah)}</strong></td></tr>
-                <tr><td style="border: none; padding: 3px 4px;">NPSN / NSS</td><td style="border: none; padding: 3px 4px;">:</td><td style="border: none; padding: 3px 4px;">${esc(sek.npsn)} / ${esc(sek.nss)}</td></tr>
-                <tr><td style="border: none; padding: 3px 4px;">Alamat Sekolah</td><td style="border: none; padding: 3px 4px;">:</td><td style="border: none; padding: 3px 4px;">${esc(sek.alamat)}, ${esc(sek.kelurahan)}, ${esc(sek.kecamatan)}, ${esc(sek.kabupaten)}</td></tr>
-                <tr><td colspan="3" style="padding-top: 10px; border: none; border-bottom: 1px solid #999;"></td></tr>
-                <tr><td style="border: none; padding: 6px 4px 3px 4px;">1. Nama Lengkap Peserta Didik</td><td style="border: none; padding: 6px 4px 3px 4px;">:</td><td style="border: none; padding: 6px 4px 3px 4px;"><strong>${esc(s.nama_siswa)}</strong></td></tr>
-                <tr><td style="border: none; padding: 3px 4px;">2. Nomor Induk / NISN</td><td style="border: none; padding: 3px 4px;">:</td><td style="border: none; padding: 3px 4px;">${esc(s.nis)} / ${esc(s.nisn)}</td></tr>
-                <tr><td style="border: none; padding: 3px 4px;">3. Tempat, Tanggal Lahir</td><td style="border: none; padding: 3px 4px;">:</td><td style="border: none; padding: 3px 4px;">${esc(s.tempat_lahir)}, ${esc(s.tanggal_lahir)}</td></tr>
-                <tr><td style="border: none; padding: 3px 4px;">4. Jenis Kelamin</td><td style="border: none; padding: 3px 4px;">:</td><td style="border: none; padding: 3px 4px;">${s.jk === 'L' ? 'Laki-laki' : 'Perempuan'}</td></tr>
-                <tr><td style="border: none; padding: 3px 4px;">5. Agama</td><td style="border: none; padding: 3px 4px;">:</td><td style="border: none; padding: 3px 4px;">${esc(s.agama)}</td></tr>
-                <tr><td style="border: none; padding: 3px 4px;">6. Alamat Peserta Didik</td><td style="border: none; padding: 3px 4px;">:</td><td style="border: none; padding: 3px 4px;">${esc(s.alamat_siswa)}</td></tr>
+        const buildSampulHtml = (withBreakAfter) => `
+          <div class="${!forWord && withBreakAfter ? 'page-break' : ''}" style="${pelengkapStyle}">
+            <!-- COVER RAPOR SD (TANPA TTD KEPALA SEKOLAH) -->
+            <div style="text-align: center; border: 2px solid #000; padding: 28px 24px; margin-bottom: 22px;">
+              ${getSchoolLogoHtml(forWord)}
+              <h1 style="font-size: 18pt; font-weight: bold; margin: 0;">RAPOR</h1>
+              <h2 style="font-size: 15pt; font-weight: bold; margin: 6px 0 22px 0;">SEKOLAH DASAR (SD)</h2>
+              <p style="font-size: 11pt; margin-bottom: 6px;">Nama Peserta Didik:</p>
+              <table style="width: 72%; margin: 0 auto 16px auto; border-collapse: collapse;">
+                <tr><td style="border: 1.5px solid #000; padding: 10px; text-align: center; font-weight: bold; font-size: 13pt;">${esc(s.nama_siswa)}</td></tr>
               </table>
-
-              ${ttdPelengkapHtml}
+              <p style="font-size: 11pt; margin-bottom: 6px;">NISN / NIS:</p>
+              <table style="width: 72%; margin: 0 auto 26px auto; border-collapse: collapse;">
+                <tr><td style="border: 1.5px solid #000; padding: 8px; text-align: center; font-weight: bold; font-size: 12pt;">${esc(s.nisn)} / ${esc(s.nis)}</td></tr>
+              </table>
+              <p style="font-weight: bold; font-size: 12pt; margin-top: 24px;">
+                ${esc(sek.nama_sekolah)}<br/>KEMENTERIAN PENDIDIKAN DASAR DAN MENENGAH<br/>REPUBLIK INDONESIA
+              </p>
             </div>
-            ${forWord && !isLastStudent ? wordPageBreak : ''}
-          `;
+
+            <!-- IDENTITAS SEKOLAH & PESERTA DIDIK -->
+            <h3 style="text-align: center; font-weight: bold; font-size: 13pt; margin: 10px 0;">IDENTITAS SEKOLAH &amp; PESERTA DIDIK</h3>
+            <table style="width: 100%; border-collapse: collapse; font-size: 10.5pt; line-height: 1.55;">
+              <tr><td style="width: 36%; border: none; padding: 3px 4px;">Nama Sekolah</td><td style="width: 3%; border: none; padding: 3px 4px;">:</td><td style="border: none; padding: 3px 4px;"><strong>${esc(sek.nama_sekolah)}</strong></td></tr>
+              <tr><td style="border: none; padding: 3px 4px;">NPSN / NSS</td><td style="border: none; padding: 3px 4px;">:</td><td style="border: none; padding: 3px 4px;">${esc(sek.npsn)} / ${esc(sek.nss)}</td></tr>
+              <tr><td style="border: none; padding: 3px 4px;">Alamat Sekolah</td><td style="border: none; padding: 3px 4px;">:</td><td style="border: none; padding: 3px 4px;">${esc(sek.alamat)}, ${esc(sek.kelurahan)}, ${esc(sek.kecamatan)}, ${esc(sek.kabupaten)}</td></tr>
+              <tr><td colspan="3" style="padding-top: 10px; border: none; border-bottom: 1px solid #999;"></td></tr>
+              <tr><td style="border: none; padding: 6px 4px 3px 4px;">1. Nama Lengkap Peserta Didik</td><td style="border: none; padding: 6px 4px 3px 4px;">:</td><td style="border: none; padding: 6px 4px 3px 4px;"><strong>${esc(s.nama_siswa)}</strong></td></tr>
+              <tr><td style="border: none; padding: 3px 4px;">2. Nomor Induk / NISN</td><td style="border: none; padding: 3px 4px;">:</td><td style="border: none; padding: 3px 4px;">${esc(s.nis)} / ${esc(s.nisn)}</td></tr>
+              <tr><td style="border: none; padding: 3px 4px;">3. Tempat, Tanggal Lahir</td><td style="border: none; padding: 3px 4px;">:</td><td style="border: none; padding: 3px 4px;">${esc(s.tempat_lahir)}, ${esc(s.tanggal_lahir)}</td></tr>
+              <tr><td style="border: none; padding: 3px 4px;">4. Jenis Kelamin</td><td style="border: none; padding: 3px 4px;">:</td><td style="border: none; padding: 3px 4px;">${s.jk === 'L' ? 'Laki-laki' : 'Perempuan'}</td></tr>
+              <tr><td style="border: none; padding: 3px 4px;">5. Agama</td><td style="border: none; padding: 3px 4px;">:</td><td style="border: none; padding: 3px 4px;">${esc(s.agama)}</td></tr>
+              <tr><td style="border: none; padding: 3px 4px;">6. Alamat Peserta Didik</td><td style="border: none; padding: 3px 4px;">:</td><td style="border: none; padding: 3px 4px;">${esc(s.alamat_siswa)}</td></tr>
+            </table>
+          </div>
+          ${forWord && withBreakAfter ? wordPageBreak : ''}
+        `;
+
+        if (docType === 'pelengkap') {
+          return buildSampulHtml(!isLastStudent);
         }
 
         // DOKUMEN LAPORAN HASIL BELAJAR (NILAI RAPOR SD)
@@ -4046,7 +4144,10 @@
         `;
 
         return `
-          <!-- HALAMAN 1: NILAI AKHIR & CAPAIAN KOMPETENSI -->
+          <!-- HALAMAN 1: SAMPUL & IDENTITAS (TANPA TTD KEPALA SEKOLAH) -->
+          ${buildSampulHtml(true)}
+
+          <!-- HALAMAN 2: NILAI AKHIR & CAPAIAN KOMPETENSI -->
           <div class="rapor-doc ${forWord ? '' : 'page-break'}" style="${wrapStyle}">
             <!-- IDENTITAS PESERTA DIDIK & SEKOLAH -->
             <table class="rapor-info-table">
@@ -4162,24 +4263,27 @@
             ` : ''}
 
             ${pc.tandaTangan ? `
-              <table class="rapor-avoid-break" style="width: 100%; margin-top: 24px; font-size: 9.5pt; text-align: center; border-collapse: collapse;">
+              <table class="rapor-avoid-break" style="width: 100%; margin-top: 22px; font-size: 9.5pt; text-align: center; border-collapse: collapse;">
                 <tr>
-                  <td style="width: 33%; border: none; vertical-align: top;">
+                  <td style="width: 45%; border: none; vertical-align: top;">
                     Mengetahui,<br/>Orang Tua / Wali,<br/>
                     ${forWord ? '<br/><br/><br/>' : '<div style="height: 54px;"></div>'}
                     ( ........................................ )
                   </td>
-                  <td style="width: 34%; border: none; vertical-align: top;">
-                    Mengetahui,<br/>Kepala Sekolah,<br/>
-                    ${forWord ? '<br/><br/><br/>' : '<div style="height: 54px;"></div>'}
-                    <strong><u>${esc(sek.kepala_sekolah)}</u></strong><br/>
-                    NIP. ${esc(sek.nip_kepsek)}
-                  </td>
-                  <td style="width: 33%; border: none; vertical-align: top;">
+                  <td style="width: 10%; border: none;"></td>
+                  <td style="width: 45%; border: none; vertical-align: top;">
                     ${esc(sek.kabupaten)}, ${esc(sek.tanggal_rapor)}<br/>Wali Kelas,<br/>
                     ${forWord ? '<br/><br/><br/>' : '<div style="height: 54px;"></div>'}
                     <strong><u>${esc(namaWaliCetak)}</u></strong><br/>
                     NIP. ${esc(nipWaliCetak)}
+                  </td>
+                </tr>
+                <tr>
+                  <td colspan="3" style="border: none; padding-top: 18px; vertical-align: top; text-align: center;">
+                    Mengetahui,<br/>Kepala Sekolah,<br/>
+                    ${forWord ? '<br/><br/><br/>' : '<div style="height: 54px;"></div>'}
+                    <strong><u>${esc(sek.kepala_sekolah)}</u></strong><br/>
+                    NIP. ${esc(sek.nip_kepsek)}
                   </td>
                 </tr>
               </table>
@@ -4304,6 +4408,10 @@
               </div>
             </div>
             <div class="flex flex-wrap gap-2">
+              <button type="button" id="btn-upload-logo-pengaturan" class="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="image" class="w-4 h-4"></i>
+                <span>${state.schoolLogo ? 'Ganti Logo Sekolah' : 'Upload Logo Sekolah'}</span>
+              </button>
               <button type="button" id="btn-pengaturan-db-server" class="bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5">
                 <i data-lucide="database" class="w-4 h-4 text-red-700"></i>
                 <span>Koneksi Database</span>
@@ -4513,6 +4621,14 @@
           </div>
         </div>
       `;
+
+      const btnUploadLogoPengaturan = document.getElementById('btn-upload-logo-pengaturan');
+      if (btnUploadLogoPengaturan) {
+        btnUploadLogoPengaturan.onclick = () => openUploadLogoModal(() => {
+          renderPengaturanPage(container);
+          if (window.lucide) window.lucide.createIcons();
+        });
+      }
 
       const btnPengaturanDb = document.getElementById('btn-pengaturan-db-server');
       if (btnPengaturanDb) {
