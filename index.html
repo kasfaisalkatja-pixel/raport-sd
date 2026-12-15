@@ -396,7 +396,6 @@
       },
 
       waliKelasOverride: safeJsonParse('erapor_sd_wali_override', {}),
-      nilaiKeterampilanMap: safeJsonParse('erapor_sd_nilai_keterampilan', {}),
 
       kelasList: [],
       guruList: [],
@@ -2583,8 +2582,7 @@
                 <tr class="bg-red-700 text-white">
                   <th class="py-3 px-3 font-bold w-10">No</th>
                   <th class="py-3 px-3 font-bold min-w-[160px]">Nama Siswa</th>
-                  <th class="py-3 px-3 font-bold w-24 text-center">Nilai Pengetahuan</th>
-                  <th class="py-3 px-3 font-bold w-24 text-center">Nilai Keterampilan</th>
+                  <th class="py-3 px-3 font-bold w-24 text-center">Nilai Akhir</th>
                   ${state.nilaiEditMode === 'tp' ? `
                     <th class="py-3 px-3 font-bold min-w-[240px]">TP yang Diukur & Tercapai Optimal</th>
                     <th class="py-3 px-3 font-bold min-w-[240px]">TP yang Diukur & Perlu Peningkatan</th>
@@ -2596,13 +2594,11 @@
               </thead>
               <tbody class="divide-y divide-slate-200">
                 ${siswaKelas.length === 0 ? `
-                  <tr><td colspan="6" class="py-8 text-center text-slate-400">Belum ada siswa pada kelas ini.</td></tr>
+                  <tr><td colspan="5" class="py-8 text-center text-slate-400">Belum ada siswa pada kelas ini.</td></tr>
                 ` : siswaKelas.map((s, idx) => {
                   const existing = state.nilaiRaporList.find(n => n.siswa_id === s.id && n.mapel_id === mapelId && String(n.semester) === String(state.selectedSemester) && tahunMatch(n)) || {
                     nilai_akhir: '', tp_optimal_ids: [], tp_peningkatan_ids: [], deskripsi_tertinggi: '', deskripsi_terendah: ''
                   };
-                  const ketKey = `${s.id}_${mapelId}_${state.selectedSemester}`;
-                  const nilaiKetVal = state.nilaiKeterampilanMap?.[ketKey] ?? existing.nilai_keterampilan ?? '';
                   const optIds = Array.isArray(existing.tp_optimal_ids) ? existing.tp_optimal_ids : [];
                   const penIds = Array.isArray(existing.tp_peningkatan_ids) ? existing.tp_peningkatan_ids : [];
 
@@ -2616,10 +2612,6 @@
                       <td class="py-3 px-3 text-center">
                         <input type="number" min="0" max="100" value="${existing.nilai_akhir}" placeholder="0-100"
                           class="inp-nilai-akhir w-20 text-center font-extrabold text-sm border border-slate-300 rounded-xl py-2 focus:ring-2 focus:ring-red-500 outline-none" />
-                      </td>
-                      <td class="py-3 px-3 text-center">
-                        <input type="number" min="0" max="100" value="${nilaiKetVal}" placeholder="0-100"
-                          class="inp-nilai-keterampilan w-20 text-center font-extrabold text-sm border border-slate-300 rounded-xl py-2 focus:ring-2 focus:ring-emerald-500 outline-none" />
                       </td>
                       ${state.nilaiEditMode === 'tp' ? `
                         <td class="py-3 px-3 space-y-1.5">
@@ -2693,15 +2685,9 @@
             for (const row of rows) {
               const siswaId = row.getAttribute('data-siswa-nilai-row');
               const nilaiVal = row.querySelector('.inp-nilai-akhir').value;
-              const nilaiKetRaw = row.querySelector('.inp-nilai-keterampilan')?.value ?? '';
-              const ketKey = `${siswaId}_${mapelId}_${state.selectedSemester}`;
-              if (nilaiKetRaw !== '' && !isNaN(Number(nilaiKetRaw))) {
-                state.nilaiKeterampilanMap = { ...(state.nilaiKeterampilanMap || {}), [ketKey]: Math.min(100, Math.max(0, Math.round(Number(nilaiKetRaw)))) };
-              }
               if (nilaiVal === '' || isNaN(Number(nilaiVal))) continue;
 
               const nilaiNum = Math.min(100, Math.max(0, Math.round(Number(nilaiVal))));
-              const nilaiKetNum = (nilaiKetRaw !== '' && !isNaN(Number(nilaiKetRaw))) ? Math.min(100, Math.max(0, Math.round(Number(nilaiKetRaw)))) : nilaiNum;
               const existingIdx = state.nilaiRaporList.findIndex(n => n.siswa_id === siswaId && n.mapel_id === mapelId && String(n.semester) === String(state.selectedSemester) && tahunMatch(n));
               const prev = existingIdx >= 0 ? state.nilaiRaporList[existingIdx] : {};
 
@@ -2742,8 +2728,8 @@
               };
 
               if (isLocalMode()) {
-                if (existingIdx >= 0) state.nilaiRaporList[existingIdx] = { ...prev, ...payload, nilai_keterampilan: nilaiKetNum };
-                else state.nilaiRaporList.push({ id: 'nr-' + Date.now() + Math.random(), ...payload, nilai_keterampilan: nilaiKetNum });
+                if (existingIdx >= 0) state.nilaiRaporList[existingIdx] = { ...prev, ...payload };
+                else state.nilaiRaporList.push({ id: 'nr-' + Date.now() + Math.random(), ...payload });
               } else {
                 if (existingIdx >= 0) {
                   sbCheck(await supabase.from('nilai_rapor').update(payload).eq('id', prev.id));
@@ -2752,7 +2738,6 @@
                 }
               }
             }
-            localStorage.setItem('erapor_sd_nilai_keterampilan', JSON.stringify(state.nilaiKeterampilanMap || {}));
             if (isLocalMode()) saveLocalDb();
             else await syncAllDataFromSupabase();
             showToast('Nilai rapor & deskripsi capaian kompetensi berhasil disimpan!', 'success');
@@ -3943,51 +3928,31 @@
           return 'D';
         };
 
-        const getDeskripsiKeterampilan = (nr, pred) => {
-          if (nr?.deskripsi_keterampilan && nr.deskripsi_keterampilan.trim()) return nr.deskripsi_keterampilan.trim();
-          if (pred === 'A') return 'Sangat baik dan sempurna. Sangat aktif bertanya, mencoba, menalar, dan kreatif dalam menyelesaikan semua tugas dan praktik.';
-          if (pred === 'B') return 'Baik sekali. Aktif bertanya, mencoba, menalar, dan kreatif dalam menyelesaikan sebagian besar tugas dan praktik.';
-          if (pred === 'C') return 'Cukup baik. Mulai aktif mencoba dan menalar dalam menyelesaikan tugas praktik, namun masih perlu bimbingan lebih lanjut.';
-          if (pred === 'D') return 'Perlu bimbingan dan pendampingan lebih lanjut dalam melatih keterampilan praktik dan penyelesaian tugas.';
-          return '-';
-        };
-
-        let sumPengetahuan = 0, cntPengetahuan = 0;
-        let sumKeterampilan = 0, cntKeterampilan = 0;
+        let sumNilai = 0, cntNilai = 0;
 
         const renderMapelRows = (list) => list.map((m, i) => {
           const nr = state.nilaiRaporList.find(n => n.siswa_id === s.id && n.mapel_id === m.id && String(n.semester) === String(state.selectedSemester) && tahunMatch(n));
-          const ketKey = `${s.id}_${m.id}_${state.selectedSemester}`;
-          const savedKet = state.nilaiKeterampilanMap?.[ketKey];
-          const nPeng = typeof nr?.nilai_pengetahuan === 'number' ? nr.nilai_pengetahuan : (typeof nr?.nilai_akhir === 'number' ? nr.nilai_akhir : null);
-          const nKet = typeof savedKet === 'number' ? savedKet : (typeof nr?.nilai_keterampilan === 'number' ? nr.nilai_keterampilan : (typeof nr?.nilai_akhir === 'number' ? nr.nilai_akhir : null));
-          if (nPeng !== null) { sumPengetahuan += nPeng; cntPengetahuan++; }
-          if (nKet !== null) { sumKeterampilan += nKet; cntKeterampilan++; }
+          const nAkhir = typeof nr?.nilai_akhir === 'number' ? nr.nilai_akhir : null;
+          if (nAkhir !== null) { sumNilai += nAkhir; cntNilai++; }
 
-          const predPeng = getPredikat(nPeng);
-          const predKet = getPredikat(nKet);
+          const predNilai = getPredikat(nAkhir);
 
           const tinggi = (nr?.deskripsi_tertinggi || '').trim();
           const rendah = (nr?.deskripsi_terendah || '').trim();
-          let descPengHtml = '-';
+          let descHtml = '-';
           if (tinggi && rendah) {
-            descPengHtml = `<div>${esc(tinggi)}</div><div style="margin-top: 2px;">${esc(rendah)}</div>`;
+            descHtml = `<div>${esc(tinggi)}</div><div style="margin-top: 2px;">${esc(rendah)}</div>`;
           } else if (tinggi || rendah) {
-            descPengHtml = esc(tinggi || rendah);
+            descHtml = esc(tinggi || rendah);
           }
-
-          const descKetText = getDeskripsiKeterampilan(nr, predKet);
 
           return `
             <tr>
               <td style="text-align: center; vertical-align: middle;">${i + 1}</td>
               <td style="vertical-align: middle;">${esc(m.nama_mapel)}</td>
-              <td style="text-align: center; vertical-align: middle; font-weight: bold;">${nPeng ?? '-'}</td>
-              <td style="text-align: center; vertical-align: middle; font-weight: bold;">${predPeng}</td>
-              <td style="line-height: 1.32;">${descPengHtml}</td>
-              <td style="text-align: center; vertical-align: middle; font-weight: bold;">${nKet ?? '-'}</td>
-              <td style="text-align: center; vertical-align: middle; font-weight: bold;">${predKet}</td>
-              <td style="line-height: 1.32;">${esc(descKetText)}</td>
+              <td style="text-align: center; vertical-align: middle; font-weight: bold;">${nAkhir ?? '-'}</td>
+              <td style="text-align: center; vertical-align: middle; font-weight: bold;">${predNilai}</td>
+              <td style="line-height: 1.35;">${descHtml}</td>
             </tr>
           `;
         }).join('');
@@ -3995,7 +3960,7 @@
         const wajibRowsHtml = wajibMapel.length > 0 ? renderMapelRows(wajibMapel) : `
           <tr>
             <td style="text-align: center;">-</td>
-            <td colspan="7" style="text-align: center;">Belum ada data mata pelajaran wajib</td>
+            <td colspan="4" style="text-align: center;">Belum ada data mata pelajaran wajib</td>
           </tr>
         `;
         const pilihanRowsHtml = pilihanMapel.length > 0 ? renderMapelRows(pilihanMapel) : `
@@ -4005,14 +3970,10 @@
             <td style="text-align: center;">-</td>
             <td style="text-align: center;">-</td>
             <td style="color: #475569;">Belum ada mata pelajaran pilihan</td>
-            <td style="text-align: center;">-</td>
-            <td style="text-align: center;">-</td>
-            <td style="color: #475569;">-</td>
           </tr>
         `;
 
-        const avgPengetahuan = cntPengetahuan > 0 ? (sumPengetahuan / cntPengetahuan).toFixed(1).replace('.', ',') : '-';
-        const avgKeterampilan = cntKeterampilan > 0 ? (sumKeterampilan / cntKeterampilan).toFixed(1).replace('.', ',') : '-';
+        const avgNilai = cntNilai > 0 ? (sumNilai / cntNilai).toFixed(1).replace('.', ',') : '-';
 
         const waliOverride = state.waliKelasOverride?.[kls?.id] || state.waliKelasOverride?.['_default'] || null;
         const namaWaliCetak = (waliOverride?.nama || '').trim() || waliGuru?.nama_lengkap || waliGuru?.nama || '';
@@ -4085,7 +4046,7 @@
         `;
 
         return `
-          <!-- HALAMAN 1: KHUSUS NILAI PENGETAHUAN & KETERAMPILAN -->
+          <!-- HALAMAN 1: NILAI AKHIR & CAPAIAN KOMPETENSI -->
           <div class="rapor-doc ${forWord ? '' : 'page-break'}" style="${wrapStyle}">
             <!-- IDENTITAS PESERTA DIDIK & SEKOLAH -->
             <table class="rapor-info-table">
@@ -4110,45 +4071,34 @@
 
             <h2 class="rapor-title">LAPORAN HASIL BELAJAR</h2>
 
-            <!-- TABEL KOMPETENSI PENGETAHUAN & KETERAMPILAN -->
-            <table class="rapor-table" style="font-size: 8pt;">
+            <!-- TABEL NILAI AKHIR & CAPAIAN KOMPETENSI -->
+            <table class="rapor-table" style="font-size: 8.5pt;">
               <thead>
                 <tr>
-                  <th rowspan="2" style="width: 4%;">No</th>
-                  <th rowspan="2" style="width: 20%;">Mata Pelajaran</th>
-                  <th colspan="3">Pengetahuan</th>
-                  <th colspan="3">Keterampilan</th>
-                </tr>
-                <tr>
-                  <th style="width: 6%;">Nilai</th>
-                  <th style="width: 7%;">Predikat</th>
-                  <th style="width: 25%;">Deskripsi</th>
-                  <th style="width: 6%;">Nilai</th>
-                  <th style="width: 7%;">Predikat</th>
-                  <th style="width: 25%;">Deskripsi</th>
+                  <th style="width: 5%;">No</th>
+                  <th style="width: 24%;">Mata Pelajaran</th>
+                  <th style="width: 9%;">Nilai Akhir</th>
+                  <th style="width: 9%;">Predikat</th>
+                  <th style="width: 53%;">Capaian Kompetensi</th>
                 </tr>
               </thead>
               <tbody>
                 <tr class="rapor-group-row">
-                  <td colspan="8">Mata Pelajaran Wajib</td>
+                  <td colspan="5">Mata Pelajaran Wajib</td>
                 </tr>
                 ${wajibRowsHtml}
                 <tr class="rapor-group-row">
-                  <td colspan="8">Mata Pelajaran Pilihan</td>
+                  <td colspan="5">Mata Pelajaran Pilihan</td>
                 </tr>
                 ${pilihanRowsHtml}
                 <tr>
                   <td colspan="2" style="font-weight: bold; text-align: center; background-color: #F8FAFC !important;">Jumlah</td>
-                  <td style="font-weight: bold; text-align: center; background-color: #F8FAFC !important;">${cntPengetahuan > 0 ? sumPengetahuan : '-'}</td>
-                  <td colspan="2" style="background-color: #F8FAFC !important;"></td>
-                  <td style="font-weight: bold; text-align: center; background-color: #F8FAFC !important;">${cntKeterampilan > 0 ? sumKeterampilan : '-'}</td>
+                  <td style="font-weight: bold; text-align: center; background-color: #F8FAFC !important;">${cntNilai > 0 ? sumNilai : '-'}</td>
                   <td colspan="2" style="background-color: #F8FAFC !important;"></td>
                 </tr>
                 <tr>
                   <td colspan="2" style="font-weight: bold; text-align: center; background-color: #F8FAFC !important;">Rata-Rata</td>
-                  <td style="font-weight: bold; text-align: center; background-color: #F8FAFC !important;">${avgPengetahuan}</td>
-                  <td colspan="2" style="background-color: #F8FAFC !important;"></td>
-                  <td style="font-weight: bold; text-align: center; background-color: #F8FAFC !important;">${avgKeterampilan}</td>
+                  <td style="font-weight: bold; text-align: center; background-color: #F8FAFC !important;">${avgNilai}</td>
                   <td colspan="2" style="background-color: #F8FAFC !important;"></td>
                 </tr>
               </tbody>
