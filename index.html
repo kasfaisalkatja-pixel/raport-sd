@@ -4158,27 +4158,27 @@
         const nipWaliCetak = (waliOverride?.nip || '').trim() || waliGuru?.nip || '-';
 
         const absenDanCatatanHtml = `
-          <table class="rapor-avoid-break" style="width: 100%; border-collapse: collapse; margin-bottom: 10px; border: none;">
+          <table class="rapor-avoid-break" width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; border-collapse: collapse; margin-bottom: 14px; border: none; font-size: 10pt;">
             <tr>
-              <td style="width: 38%; vertical-align: top; padding: 0 8px 0 0; border: none;">
-                <table class="rapor-table" style="width: 100%; margin-bottom: 0;">
+              <td style="width: 39%; vertical-align: top; padding: 0 10px 0 0; border: none;">
+                <table class="rapor-table" ${forWord ? 'border="1"' : ''} width="100%" cellspacing="0" cellpadding="0" style="width: 100%; margin-bottom: 0; font-size: 10pt;">
                   <thead>
-                    <tr><th colspan="2">Ketidakhadiran</th></tr>
+                    <tr><th colspan="2" style="padding: 6px 8px; font-size: 10pt;">Ketidakhadiran</th></tr>
                   </thead>
                   <tbody>
-                    <tr><td style="width: 58%;">Sakit</td><td>: &nbsp; ${dw.sakit} &nbsp; hari</td></tr>
-                    <tr><td>Izin</td><td>: &nbsp; ${dw.izin} &nbsp; hari</td></tr>
-                    <tr><td>Tanpa Keterangan</td><td>: &nbsp; ${dw.tanpa_keterangan} &nbsp; hari</td></tr>
+                    <tr><td style="width: 58%; padding: 6px 8px;">Sakit</td><td style="padding: 6px 8px;">: &nbsp; ${dw.sakit} &nbsp; hari</td></tr>
+                    <tr><td style="padding: 6px 8px;">Izin</td><td style="padding: 6px 8px;">: &nbsp; ${dw.izin} &nbsp; hari</td></tr>
+                    <tr><td style="padding: 6px 8px;">Tanpa Keterangan</td><td style="padding: 6px 8px;">: &nbsp; ${dw.tanpa_keterangan} &nbsp; hari</td></tr>
                   </tbody>
                 </table>
               </td>
-              <td style="width: 62%; vertical-align: top; padding: 0 0 0 6px; border: none;">
-                <table class="rapor-table" style="width: 100%; margin-bottom: 0;">
+              <td style="width: 61%; vertical-align: top; padding: 0 0 0 8px; border: none;">
+                <table class="rapor-table" ${forWord ? 'border="1"' : ''} width="100%" cellspacing="0" cellpadding="0" style="width: 100%; margin-bottom: 0; font-size: 10pt;">
                   <thead>
-                    <tr><th>Catatan Wali Kelas</th></tr>
+                    <tr><th style="padding: 6px 8px; font-size: 10pt;">Catatan Wali Kelas</th></tr>
                   </thead>
                   <tbody>
-                    <tr><td style="padding: 7px 9px; line-height: 1.45; text-align: justify;">${esc(dw.catatan_walas)}</td></tr>
+                    <tr><td style="padding: 9px 11px; font-size: 10pt; line-height: 1.5; text-align: justify;">${esc(dw.catatan_walas)}</td></tr>
                   </tbody>
                 </table>
               </td>
@@ -4244,64 +4244,69 @@
             </table>
         `;
 
+        const sectionSpacer = '<p style="margin: 0; padding: 0; font-size: 8pt; line-height: 1.1;">&nbsp;</p>';
         const penutupSectionHtml = `
             <!-- KOKURIKULER (PROFIL PELAJAR PANCASILA) DALAM KOTAK -->
-            <table class="${forWord ? 'rapor-table' : 'rapor-table rapor-avoid-break'}" ${forWord ? 'border="1"' : ''} width="100%" cellspacing="0" cellpadding="0">
+            <table class="${forWord ? 'rapor-table' : 'rapor-table rapor-avoid-break'}" ${forWord ? 'border="1"' : ''} width="100%" cellspacing="0" cellpadding="0" style="font-size: 10pt; margin-bottom: 14px;">
               <thead>
                 <tr>
-                  <th style="text-align: left; padding: 5px 8px;${forWord ? ' border: 1pt solid #000000; background-color: #F1F5F9;' : ''}">Kokurikuler (Profil Pelajar Pancasila)</th>
+                  <th style="text-align: left; padding: 6px 10px; font-size: 10pt;${forWord ? ' border: 1pt solid #000000; background-color: #F1F5F9;' : ''}">Kokurikuler (Profil Pelajar Pancasila)</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <td style="padding: 7px 9px; font-size: ${p3FontSize}; line-height: ${p3LineHeight}; text-align: justify;${forWord ? ' border: 1pt solid #000000;' : ''}">
-                    ${p3Records.map(p => `<p style="margin: 0 0 3pt 0; text-align: justify;"><strong>${esc(p.dimensi)}:</strong> ${esc(p.deskripsi)}</p>`).join('')}
+                  <td style="padding: 9px 11px; font-size: 10pt; line-height: 1.48; text-align: justify;${forWord ? ' border: 1pt solid #000000;' : ''}">
+                    ${p3Records.map(p => `<p style="margin: 0 0 5pt 0; font-size: 10pt; line-height: 1.48; text-align: justify;"><strong>${esc(p.dimensi)}:</strong> ${esc(p.deskripsi)}</p>`).join('')}
                   </td>
                 </tr>
               </tbody>
             </table>
+            ${forWord ? sectionSpacer : ''}
 
             <!-- EKSTRAKURIKULER -->
-            <table class="${forWord ? 'rapor-table' : 'rapor-table rapor-avoid-break'}" ${forWord ? 'border="1"' : ''} width="100%" cellspacing="0" cellpadding="0" style="font-size: 8pt;">
+            <table class="${forWord ? 'rapor-table' : 'rapor-table rapor-avoid-break'}" ${forWord ? 'border="1"' : ''} width="100%" cellspacing="0" cellpadding="0" style="font-size: 10pt; margin-bottom: 14px;">
               <thead>
                 <tr>
-                  <th style="width: 6%;">No</th>
-                  <th style="width: 30%;">Ekstrakurikuler</th>
-                  <th>Keterangan</th>
+                  <th style="width: 6%; padding: 6px 8px; font-size: 10pt;">No</th>
+                  <th style="width: 30%; padding: 6px 8px; font-size: 10pt;">Ekstrakurikuler</th>
+                  <th style="padding: 6px 8px; font-size: 10pt;">Keterangan</th>
                 </tr>
               </thead>
               <tbody>
                 ${ekskulRecords.length === 0 ? `
                   <tr>
-                    <td style="text-align: center;">-</td>
-                    <td style="text-align: center;">-</td>
-                    <td style="text-align: center;">-</td>
+                    <td style="text-align: center; padding: 6px 8px;">-</td>
+                    <td style="text-align: center; padding: 6px 8px;">-</td>
+                    <td style="text-align: center; padding: 6px 8px;">-</td>
                   </tr>
                 ` : ekskulRecords.map((ek, i) => `
                   <tr>
-                    <td style="text-align: center;">${i + 1}</td>
-                    <td>${esc(ek.nama_ekskul)}</td>
-                    <td>${ek.predikat ? `<strong>[${esc(ek.predikat)}]</strong> ` : ''}${esc(ek.deskripsi)}</td>
+                    <td style="text-align: center; padding: 6px 8px;">${i + 1}</td>
+                    <td style="padding: 6px 8px;">${esc(ek.nama_ekskul)}</td>
+                    <td style="padding: 6px 8px;">${ek.predikat ? `<strong>[${esc(ek.predikat)}]</strong> ` : ''}${esc(ek.deskripsi)}</td>
                   </tr>
                 `).join('')}
               </tbody>
             </table>
+            ${forWord ? sectionSpacer : ''}
 
             <!-- KETIDAKHADIRAN & CATATAN WALI KELAS -->
             ${absenDanCatatanHtml}
+            ${forWord ? sectionSpacer : ''}
 
             ${state.selectedSemester === '2' ? `
-              <table class="rapor-avoid-break" width="100%" cellspacing="0" cellpadding="0" style="width: 100%; border-collapse: collapse; margin-bottom: 10px;">
+              <table class="rapor-avoid-break" width="100%" cellspacing="0" cellpadding="0" style="width: 100%; border-collapse: collapse; margin-bottom: 14px;">
                 <tr>
-                  <td style="border: 1pt solid #000000; padding: 6px 8px; font-size: 8.5pt;">
+                  <td style="border: 1pt solid #000000; padding: 8px 10px; font-size: 10pt;">
                     <strong>Keputusan:</strong> Berdasarkan pencapaian seluruh kompetensi, peserta didik dinyatakan: <strong>${esc(dw.status_kenaikan || 'Naik Kelas')}</strong>
                   </td>
                 </tr>
               </table>
+              ${forWord ? sectionSpacer : ''}
             ` : ''}
 
             ${pc.tandaTangan ? `
-              <table class="rapor-avoid-break" width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; margin-top: 18px; font-size: 9pt; text-align: center; border-collapse: collapse;">
+              <table class="rapor-avoid-break" width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; margin-top: 20px; font-size: 10pt; text-align: center; border-collapse: collapse;">
                 <tr>
                   <td style="width: 45%; border: none; vertical-align: top;">
                     Mengetahui,<br/>Orang Tua / Wali,<br/>
@@ -4317,7 +4322,7 @@
                   </td>
                 </tr>
                 <tr>
-                  <td colspan="3" style="border: none; padding-top: 22px; vertical-align: top; text-align: center;">
+                  <td colspan="3" style="border: none; padding-top: 24px; vertical-align: top; text-align: center;">
                     Mengetahui,<br/>Kepala Sekolah,<br/>
                     ${forWord ? '<br/><br/><br/><br/><br/>' : '<div style="height: 78px;"></div>'}
                     <strong><u>${esc(sek.kepala_sekolah)}</u></strong><br/>
@@ -4404,7 +4409,7 @@
       a.click();
       document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(url), 2000);
-      showToast(`Dokumen Word (${studentsArray.length} siswa • v20) berhasil diunduh!`, 'success');
+      showToast(`Dokumen Word (${studentsArray.length} siswa • v21) berhasil diunduh!`, 'success');
     }
 
     function triggerPrintDocuments(studentsArray, docType) {
