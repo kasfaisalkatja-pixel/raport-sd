@@ -4015,7 +4015,8 @@
 
         const buildSampulHtml = (withBreakAfter) => `
           <!-- HALAMAN 1: SAMPUL RAPOR SD FULL 1 LEMBAR (BINGKAI GANDA RESMI, TANPA TTD KEPALA SEKOLAH) -->
-          <div class="${forWord ? '' : 'page-break'}" style="${pelengkapStyle} ${forWord && idx > 0 ? 'page-break-before: always; break-before: page;' : ''}">
+          ${forWord && idx > 0 ? wordPageBreak : ''}
+          <div class="${!forWord && withBreakAfter ? 'page-break' : ''}" style="${pelengkapStyle}">
             <table width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; border-collapse: collapse;">
               <tr>
                 <td style="border: 2.5pt solid #000000; padding: 3.5pt;">
@@ -4053,24 +4054,6 @@
                   </table>
                 </td>
               </tr>
-            </table>
-          </div>
-
-          <!-- HALAMAN 2: IDENTITAS SEKOLAH & PESERTA DIDIK -->
-          <div class="${!forWord && withBreakAfter ? 'page-break' : ''}" style="${pelengkapStyle} ${forWord ? 'page-break-before: always; break-before: page;' : ''}">
-            <p style="border: none; text-align: center; font-weight: bold; font-size: 13pt; margin: 6pt 0 14pt 0; text-transform: uppercase; letter-spacing: 0.5pt;">IDENTITAS SEKOLAH &amp; PESERTA DIDIK</p>
-            <table width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; border-collapse: collapse; font-size: 10.5pt; line-height: 1.65;">
-              <tr><td style="width: 35%; border: none; padding: 3pt 4pt;">Nama Sekolah</td><td style="width: 3%; border: none; padding: 3pt 4pt;">:</td><td style="border: none; padding: 3pt 4pt;"><strong>${esc(sek.nama_sekolah)}</strong></td></tr>
-              <tr><td style="border: none; padding: 3pt 4pt;">NPSN / NSS</td><td style="border: none; padding: 3pt 4pt;">:</td><td style="border: none; padding: 3pt 4pt;">${esc(sek.npsn)} / ${esc(sek.nss)}</td></tr>
-              <tr><td style="border: none; padding: 3pt 4pt;">Alamat Sekolah</td><td style="border: none; padding: 3pt 4pt;">:</td><td style="border: none; padding: 3pt 4pt;">${esc(sek.alamat)}, ${esc(sek.kelurahan)}, ${esc(sek.kecamatan)}, ${esc(sek.kabupaten)}</td></tr>
-              <tr><td style="border: none; padding: 3pt 4pt;">Provinsi</td><td style="border: none; padding: 3pt 4pt;">:</td><td style="border: none; padding: 3pt 4pt;">${esc(sek.provinsi || '-')}</td></tr>
-              <tr><td colspan="3" style="padding: 8pt 0 0 0; border: none; border-bottom: 1.2pt solid #000000;"></td></tr>
-              <tr><td style="border: none; padding: 10pt 4pt 3pt 4pt;">1. Nama Lengkap Peserta Didik</td><td style="border: none; padding: 10pt 4pt 3pt 4pt;">:</td><td style="border: none; padding: 10pt 4pt 3pt 4pt;"><strong>${esc(s.nama_siswa)}</strong></td></tr>
-              <tr><td style="border: none; padding: 3pt 4pt;">2. Nomor Induk / NISN</td><td style="border: none; padding: 3pt 4pt;">:</td><td style="border: none; padding: 3pt 4pt;">${esc(s.nis)} / ${esc(s.nisn)}</td></tr>
-              <tr><td style="border: none; padding: 3pt 4pt;">3. Tempat, Tanggal Lahir</td><td style="border: none; padding: 3pt 4pt;">:</td><td style="border: none; padding: 3pt 4pt;">${esc(s.tempat_lahir)}, ${esc(s.tanggal_lahir)}</td></tr>
-              <tr><td style="border: none; padding: 3pt 4pt;">4. Jenis Kelamin</td><td style="border: none; padding: 3pt 4pt;">:</td><td style="border: none; padding: 3pt 4pt;">${s.jk === 'L' ? 'Laki-laki' : 'Perempuan'}</td></tr>
-              <tr><td style="border: none; padding: 3pt 4pt;">5. Agama</td><td style="border: none; padding: 3pt 4pt;">:</td><td style="border: none; padding: 3pt 4pt;">${esc(s.agama)}</td></tr>
-              <tr><td style="border: none; padding: 3pt 4pt;">6. Alamat Peserta Didik</td><td style="border: none; padding: 3pt 4pt;">:</td><td style="border: none; padding: 3pt 4pt;">${esc(s.alamat_siswa)}</td></tr>
             </table>
           </div>
         `;
@@ -4201,11 +4184,12 @@
         `;
 
         return `
-          <!-- HALAMAN 1: SAMPUL & IDENTITAS (TERPISAH DI HALAMAN SENDIRI, TANPA TTD KEPALA SEKOLAH) -->
+          <!-- HALAMAN 1 & 2: SAMPUL FULL 1 LEMBAR + IDENTITAS DI LEMBAR 2 -->
           ${buildSampulHtml(true)}
 
-          <!-- HALAMAN 2+: NILAI AKHIR, KOKURIKULER, EKSKUL, ABSENSI & TTD (OTOMATIS GABUNG JIKA MUAT, ATAU PINDAH LEMBAR JIKA TIDAK CUKUP) -->
-          <div class="rapor-doc ${forWord ? '' : pageBreakClass}" style="${wrapStyle} ${forWord ? 'page-break-before: always; break-before: page;' : ''}">
+          <!-- HALAMAN 3: NILAI AKHIR & CAPAIAN KOMPETENSI (TERPISAH DI LEMBAR SENDIRI) -->
+          ${forWord ? wordPageBreak : ''}
+          <div class="rapor-doc ${forWord ? '' : 'page-break'}" style="${wrapStyle}">
             <!-- IDENTITAS PESERTA DIDIK & SEKOLAH -->
             <table class="rapor-info-table" width="100%" border="0" cellspacing="0" cellpadding="0">
               <tr>
@@ -4261,7 +4245,11 @@
                 </tr>
               </tbody>
             </table>
+          </div>
 
+          <!-- HALAMAN 4: KOKURIKULER, EKSTRAKURIKULER, KEHADIRAN, CATATAN & TTD (TERPISAH 1 LEMBAR SENDIRI) -->
+          ${forWord ? wordPageBreak : ''}
+          <div class="rapor-doc ${forWord ? '' : pageBreakClass}" style="${wrapStyle}">
             <!-- KOKURIKULER (PROFIL PELAJAR PANCASILA) DALAM KOTAK -->
             <table class="rapor-table rapor-avoid-break" width="100%" cellspacing="0" cellpadding="0">
               <thead>
