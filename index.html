@@ -4011,37 +4011,39 @@
           ? "font-family: 'Times New Roman', serif; color: #000000; font-size: 10pt; margin: 0; padding: 0;"
           : `font-family: 'Times New Roman', serif; color: #000000; font-size: 10pt; margin: 0; padding: ${pc.marginAtas}mm ${pc.marginKanan}mm ${pc.marginBawah}mm ${pc.marginKiri}mm; box-decoration-break: clone; -webkit-box-decoration-break: clone;`;
 
-        const coverHeightMm = Math.max(220, (pc.ukuran === 'F4' ? 330 : 297) - (pc.marginAtas || 12) - (pc.marginBawah || 15) - 10);
+        const coverHeightMm = Math.max(240, (pc.ukuran === 'F4' ? 330 : 297) - (pc.marginAtas || 12) - (pc.marginBawah || 15) - 4);
 
         const buildSampulHtml = (withBreakAfter) => `
           <!-- HALAMAN 1: SAMPUL RAPOR SD FULL 1 LEMBAR (BINGKAI GANDA RESMI, TANPA TTD KEPALA SEKOLAH) -->
-          <div class="${forWord ? '' : 'page-break'}" style="${pelengkapStyle}">
+          <div class="${forWord ? '' : 'page-break'}" style="${pelengkapStyle} ${forWord && idx > 0 ? 'page-break-before: always; break-before: page;' : ''}">
             <table width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; border-collapse: collapse;">
               <tr>
                 <td style="border: 2.5pt solid #000000; padding: 3.5pt;">
                   <table width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; border-collapse: collapse;">
                     <tr>
-                      <td style="border: 0.8pt solid #000000; padding: 26pt 22pt; height: ${coverHeightMm}mm; vertical-align: middle; text-align: center;">
-                        ${getSchoolLogoHtml(forWord, 112)}
-                        <p style="border: none; font-size: 22pt; font-weight: bold; margin: 6pt 0 2pt 0; text-align: center; letter-spacing: 2pt;">RAPOR</p>
+                      <td style="border: 0.8pt solid #000000; padding: 28pt 22pt; height: ${coverHeightMm}mm; vertical-align: middle; text-align: center;">
+                        ${getSchoolLogoHtml(forWord, 118)}
+                        <p style="border: none; font-size: 22pt; font-weight: bold; margin: 10pt 0 2pt 0; text-align: center; letter-spacing: 2pt;">RAPOR</p>
                         <p style="border: none; font-size: 15pt; font-weight: bold; margin: 0 0 2pt 0; text-align: center; letter-spacing: 0.8pt;">PESERTA DIDIK</p>
-                        <p style="border: none; font-size: 16pt; font-weight: bold; margin: 0 0 14pt 0; text-align: center;">SEKOLAH DASAR (SD)</p>
+                        <p style="border: none; font-size: 16pt; font-weight: bold; margin: 0 0 10pt 0; text-align: center;">SEKOLAH DASAR (SD)</p>
 
-                        <table align="center" width="52%" border="0" cellspacing="0" cellpadding="0" style="width: 52%; margin: 0 auto 30pt auto; border-collapse: collapse;">
+                        <table align="center" width="52%" border="0" cellspacing="0" cellpadding="0" style="width: 52%; margin: 0 auto; border-collapse: collapse;">
                           <tr><td style="border: none; border-bottom: 1.5pt solid #000000; height: 2pt; font-size: 1pt;">&nbsp;</td></tr>
                         </table>
+                        <p style="border: none; margin: 0; font-size: 18pt; line-height: 1.4;">&nbsp;</p>
 
                         <p style="border: none; font-size: 11.5pt; margin: 0 0 6pt 0; text-align: center;">Nama Peserta Didik:</p>
-                        <table align="center" width="80%" border="0" cellspacing="0" cellpadding="0" style="width: 80%; margin: 0 auto 20pt auto; border-collapse: collapse;">
+                        <table align="center" width="80%" border="0" cellspacing="0" cellpadding="0" style="width: 80%; margin: 0 auto 16pt auto; border-collapse: collapse;">
                           <tr><td style="border: 1.5pt solid #000000; padding: 10pt 12pt; text-align: center; font-weight: bold; font-size: 13.5pt; letter-spacing: 0.4pt;">${esc(s.nama_siswa)}</td></tr>
                         </table>
 
                         <p style="border: none; font-size: 11.5pt; margin: 0 0 6pt 0; text-align: center;">NISN / NIS:</p>
-                        <table align="center" width="80%" border="0" cellspacing="0" cellpadding="0" style="width: 80%; margin: 0 auto 44pt auto; border-collapse: collapse;">
+                        <table align="center" width="80%" border="0" cellspacing="0" cellpadding="0" style="width: 80%; margin: 0 auto; border-collapse: collapse;">
                           <tr><td style="border: 1.5pt solid #000000; padding: 9pt 12pt; text-align: center; font-weight: bold; font-size: 12.5pt;">${esc(s.nisn)} / ${esc(s.nis)}</td></tr>
                         </table>
+                        <p style="border: none; margin: 0; font-size: 24pt; line-height: 1.6;">&nbsp;</p>
 
-                        <p style="border: none; font-weight: bold; font-size: 13pt; margin: 16pt 0 2pt 0; text-align: center; text-transform: uppercase;">${esc(sek.nama_sekolah)}</p>
+                        <p style="border: none; font-weight: bold; font-size: 13pt; margin: 0 0 2pt 0; text-align: center; text-transform: uppercase;">${esc(sek.nama_sekolah)}</p>
                         ${sek.npsn ? `<p style="border: none; font-size: 10pt; margin: 0 0 12pt 0; text-align: center;">NPSN: ${esc(sek.npsn)}</p>` : ''}
                         <p style="border: none; font-weight: bold; font-size: 12pt; margin: 4pt 0 0 0; line-height: 1.45; text-align: center;">
                           KEMENTERIAN PENDIDIKAN DASAR DAN MENENGAH<br/>REPUBLIK INDONESIA
@@ -4053,7 +4055,6 @@
               </tr>
             </table>
           </div>
-          ${forWord ? wordPageBreak : ''}
 
           <!-- HALAMAN 2: IDENTITAS SEKOLAH & PESERTA DIDIK -->
           <div class="${!forWord && withBreakAfter ? 'page-break' : ''}" style="${pelengkapStyle} ${forWord ? 'page-break-before: always; break-before: page;' : ''}">
@@ -4072,7 +4073,6 @@
               <tr><td style="border: none; padding: 3pt 4pt;">6. Alamat Peserta Didik</td><td style="border: none; padding: 3pt 4pt;">:</td><td style="border: none; padding: 3pt 4pt;">${esc(s.alamat_siswa)}</td></tr>
             </table>
           </div>
-          ${forWord && withBreakAfter ? wordPageBreak : ''}
         `;
 
         if (docType === 'pelengkap') {
@@ -4263,15 +4263,15 @@
             </table>
 
             <!-- KOKURIKULER (PROFIL PELAJAR PANCASILA) DALAM KOTAK -->
-            <table class="rapor-table rapor-avoid-break" width="100%" cellspacing="0" cellpadding="0" style="width: 100%; border: 1pt solid #000000; margin-bottom: 10px;">
+            <table class="rapor-table rapor-avoid-break" width="100%" cellspacing="0" cellpadding="0">
               <thead>
                 <tr>
-                  <th style="border: 1pt solid #000000; background-color: #F1F5F9; padding: 5px 8px; text-align: left; font-weight: bold;">Kokurikuler (Profil Pelajar Pancasila)</th>
+                  <th style="text-align: left; padding: 5px 8px;">Kokurikuler (Profil Pelajar Pancasila)</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <td style="border: 1pt solid #000000; padding: 7px 9px; font-size: ${p3FontSize}; line-height: ${p3LineHeight}; text-align: justify;">
+                  <td style="padding: 7px 9px; font-size: ${p3FontSize}; line-height: ${p3LineHeight}; text-align: justify;">
                     ${p3Records.map(p => `<strong>${esc(p.dimensi)}:</strong> ${esc(p.deskripsi)}`).join('<br/>')}
                   </td>
                 </tr>
@@ -4344,7 +4344,6 @@
               </table>
             ` : ''}
           </div>
-          ${forWord && !isLastStudent ? wordPageBreak : ''}
         `;
       }).join('');
     }
